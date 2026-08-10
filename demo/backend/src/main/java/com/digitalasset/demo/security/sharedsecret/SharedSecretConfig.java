@@ -68,9 +68,6 @@ public class SharedSecretConfig {
                     .permitAll()
                     .requestMatchers(HttpMethod.GET, "/actors")
                     .permitAll()
-                    .requestMatchers(
-                        HttpMethod.POST, "/car-dealers", "/leasing-companies", "/customers")
-                    .permitAll()
                     .requestMatchers("/admin/**")
                     .hasRole("ADMIN")
                     .anyRequest()
@@ -143,14 +140,16 @@ public class SharedSecretConfig {
                   if (tenant.isInternal()) {
                     roles = List.of("ROLE_ADMIN");
                     admin = true;
-                    userName += " the provider";
                   } else {
                     roles = List.of("ROLE_USER");
-                    userName += " the user";
                   }
 
+                  // Party first, then tenant — the record's order, and they were the wrong
+                  // way round here. Harmless while there was one tenant whose party nothing
+                  // looked up; now /user reports the party the session acts as, and the
+                  // Parties screen marks a row by comparing it.
                   return new AuthenticatedUserProvider.DefaultAuthenticatedUser(
-                      userName, tenant.getTenantId(), tenant.getPartyId(), roles, admin);
+                      userName, tenant.getPartyId(), tenant.getTenantId(), roles, admin);
                 });
       }
     };

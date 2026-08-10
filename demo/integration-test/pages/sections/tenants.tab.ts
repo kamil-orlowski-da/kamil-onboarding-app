@@ -8,7 +8,7 @@ import { TENANTS_URL } from '../../tests/global.ts';
 
 import RowOps from "../../utils/rowOps";
 
-const DEFAULT_OIDC_ISSUER = 'http://keycloak.localhost:8082/realms/AppProvider';
+const DEFAULT_OIDC_ISSUER = 'http://keycloak.localhost:8082/realms/CarDealer';
 
 type AuthMode = 'oauth2' | 'shared-secret';
 

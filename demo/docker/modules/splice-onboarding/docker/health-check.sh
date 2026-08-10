@@ -20,19 +20,27 @@ if [ ! -f /tmp/all-done ]; then
   fi
   source /app/utils.sh
 
-  if [ "$APP_PROVIDER_PROFILE" == "on" ]; then
-    source /app/app-provider-auth.sh
-    if [ "$DO_INIT" == "true" ] && [ ! -f /tmp/app-provider-init-dars-uploaded ]; then
-      upload_dars "$APP_PROVIDER_PARTICIPANT_ADMIN_TOKEN" "canton:3${PARTICIPANT_JSON_API_PORT_SUFFIX}"
-      touch /tmp/app-provider-init-dars-uploaded
+  if [ "$CAR_DEALER_PROFILE" == "on" ]; then
+    source /app/car-dealer-auth.sh
+    if [ "$DO_INIT" == "true" ] && [ ! -f /tmp/car-dealer-init-dars-uploaded ]; then
+      upload_dars "$CAR_DEALER_PARTICIPANT_ADMIN_TOKEN" "canton:3${PARTICIPANT_JSON_API_PORT_SUFFIX}"
+      touch /tmp/car-dealer-init-dars-uploaded
     fi
   fi
 
-  if [ "$APP_USER_PROFILE" == "on" ]; then
-    source /app/app-user-auth.sh
-    if [ "$DO_INIT" == "true" ] && [ ! -f /tmp/app-user-init-dars-uploaded ]; then
-      upload_dars "$APP_USER_PARTICIPANT_ADMIN_TOKEN" "canton:2${PARTICIPANT_JSON_API_PORT_SUFFIX}"
-      touch /tmp/app-user-init-dars-uploaded
+  if [ "$CUSTOMER_PROFILE" == "on" ]; then
+    source /app/customer-auth.sh
+    if [ "$DO_INIT" == "true" ] && [ ! -f /tmp/customer-init-dars-uploaded ]; then
+      upload_dars "$CUSTOMER_PARTICIPANT_ADMIN_TOKEN" "canton:2${PARTICIPANT_JSON_API_PORT_SUFFIX}"
+      touch /tmp/customer-init-dars-uploaded
+    fi
+  fi
+
+  if [ "$LEASING_COMPANY_PROFILE" == "on" ]; then
+    source /app/leasing-company-auth.sh
+    if [ "$DO_INIT" == "true" ] && [ ! -f /tmp/leasing-company-init-dars-uploaded ]; then
+      upload_dars "$LEASING_COMPANY_PARTICIPANT_ADMIN_TOKEN" "canton:5${PARTICIPANT_JSON_API_PORT_SUFFIX}"
+      touch /tmp/leasing-company-init-dars-uploaded
     fi
   fi
 

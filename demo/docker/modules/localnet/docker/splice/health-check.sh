@@ -4,10 +4,10 @@
 
 set -eou pipefail
 
-if [ "$APP_USER_PROFILE" = "on" ]; then
+if [ "$CUSTOMER_PROFILE" = "on" ]; then
   curl -f "http://localhost:2${VALIDATOR_ADMIN_API_PORT_SUFFIX}/api/validator/readyz"
 fi
-if [ "$APP_PROVIDER_PROFILE" = "on" ]; then
+if [ "$CAR_DEALER_PROFILE" = "on" ]; then
   curl -f "http://localhost:3${VALIDATOR_ADMIN_API_PORT_SUFFIX}/api/validator/readyz"
 fi
 if [ "$SV_PROFILE" = "on" ]; then

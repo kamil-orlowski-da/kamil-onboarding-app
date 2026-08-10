@@ -28,39 +28,63 @@ import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Component;
 
-/** PQS adapter that provides access to Daml contracts from a Postgres database. */
+/**
+ * PQS adapter that provides access to Daml contracts from a Postgres database.
+ *
+ * <p>Every read names the party reading. There is one PQS database per participant, each holding
+ * only the contracts its own party is a stakeholder on, so the reading party decides which database
+ * answers — and reading as the wrong one returns the wrong contracts rather than an error. Pass the
+ * authenticated party, which is what {@code AuthUtils.asAuthenticatedParty} hands you.
+ *
+ * <p>An empty result for a party that plainly should see something is the failure mode to know
+ * about here: a missing {@code ReadAs} grant, a stalled Scribe pipeline and correct Canton
+ * isolation are indistinguishable from this side.
+ */
 @Component
 public class Pqs {
 
   private static final Logger logger = LoggerFactory.getLogger(Pqs.class);
 
-  private final JdbcTemplate jdbcTemplate;
+  private final PqsDataSources dataSources;
   private final Dictionary<Converter<String, Object>> json2Dto;
 
   @Autowired
-  public Pqs(JdbcTemplate jdbcTemplate) {
-    this.jdbcTemplate = jdbcTemplate;
+  public Pqs(PqsDataSources dataSources) {
+    this.dataSources = dataSources;
     this.json2Dto = Utils.getConverters(new JsonStringCodec(true, true, false), Daml.ENTITIES);
   }
 
-  /** Retrieves all active contracts of a specific template type. */
+  private JdbcTemplate as(String readAs) {
+    JdbcTemplate template = dataSources.byParty().get(readAs);
+    if (template == null) {
+      throw new IllegalArgumentException(
+          String.format(
+              "No PQS database for party %s. This deployment knows %s.",
+              readAs, dataSources.byParty().keySet()));
+    }
+    return template;
+  }
+
+  /** Retrieves all active contracts of a specific template type visible to {@code readAs}. */
   @WithSpan
-  public <T extends Template> CompletableFuture<List<Contract<T>>> active(Class<T> clazz) {
+  public <T extends Template> CompletableFuture<List<Contract<T>>> active(
+      String readAs, Class<T> clazz) {
     Identifier identifier = Utils.getTemplateIdByClass(clazz);
-    var ctx = tracingCtx(logger, "active", "templateId", identifier.qualifiedName());
+    var ctx =
+        tracingCtx(logger, "active", "templateId", identifier.qualifiedName(), "readAs", readAs);
     return runAndTraceAsync(
         ctx,
         () -> {
           String sql = "select contract_id, payload from active(?)";
-          return jdbcTemplate.query(
-              sql, new PqsContractRowMapper<>(identifier), identifier.qualifiedName());
+          return as(readAs)
+              .query(sql, new PqsContractRowMapper<>(identifier), identifier.qualifiedName());
         });
   }
 
   /** Retrieves all active contracts of a specific template type with a custom WHERE clause. */
   @WithSpan
   public <T extends Template> CompletableFuture<List<Contract<T>>> activeWhere(
-      Class<T> clazz, String whereClause, Object... params) {
+      String readAs, Class<T> clazz, String whereClause, Object... params) {
     Identifier identifier = Utils.getTemplateIdByClass(clazz);
     var ctx =
         tracingCtx(
@@ -68,23 +92,26 @@ public class Pqs {
             "activeWhere",
             "templateId",
             identifier.qualifiedName(),
+            "readAs",
+            readAs,
             "whereClause",
             whereClause);
     return runAndTraceAsync(
         ctx,
         () -> {
           String sql = "select contract_id, payload from active(?) where " + whereClause;
-          return jdbcTemplate.query(
-              sql,
-              new PqsContractRowMapper<>(identifier),
-              combineParams(identifier.qualifiedName(), params));
+          return as(readAs)
+              .query(
+                  sql,
+                  new PqsContractRowMapper<>(identifier),
+                  combineParams(identifier.qualifiedName(), params));
         });
   }
 
   /** Retrieves a contract by its contract ID from the underlying store. */
   @WithSpan
   public <T extends Template> CompletableFuture<Optional<Contract<T>>> contractByContractId(
-      Class<T> clazz, Object... params) {
+      String readAs, Class<T> clazz, Object... params) {
     Identifier identifier = Utils.getTemplateIdByClass(clazz);
     var ctx =
         tracingCtx(
@@ -92,6 +119,8 @@ public class Pqs {
             "PQS contractByContractId",
             "templateId",
             identifier.qualifiedName(),
+            "readAs",
+            readAs,
             "params",
             params);
     return runAndTraceAsync(
@@ -100,10 +129,11 @@ public class Pqs {
           String sql = "select contract_id, payload from active(?) where contract_id = ?";
           try {
             return Optional.ofNullable(
-                jdbcTemplate.queryForObject(
-                    sql,
-                    new PqsContractRowMapper<>(identifier),
-                    combineParams(identifier.qualifiedName(), params)));
+                as(readAs)
+                    .queryForObject(
+                        sql,
+                        new PqsContractRowMapper<>(identifier),
+                        combineParams(identifier.qualifiedName(), params)));
           } catch (EmptyResultDataAccessException e) {
             return Optional.empty();
           }
@@ -111,12 +141,13 @@ public class Pqs {
   }
 
   @WithSpan
-  public CompletableFuture<Void> query(String sql, RowCallbackHandler callback, Object... params) {
-    var ctx = tracingCtx(logger, "query", "sql", sql, "params", params);
+  public CompletableFuture<Void> query(
+      String readAs, String sql, RowCallbackHandler callback, Object... params) {
+    var ctx = tracingCtx(logger, "query", "readAs", readAs, "sql", sql, "params", params);
     return runAndTraceAsync(
         ctx,
         () -> {
-          jdbcTemplate.query(sql, callback, params);
+          as(readAs).query(sql, callback, params);
           return null;
         });
   }

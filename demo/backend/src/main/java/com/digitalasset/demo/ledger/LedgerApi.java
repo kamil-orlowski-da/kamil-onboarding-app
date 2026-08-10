@@ -6,8 +6,8 @@ package com.digitalasset.demo.ledger;
 import static com.digitalasset.demo.utility.TracingUtils.*;
 
 import com.daml.ledger.api.v2.*;
+import com.digitalasset.demo.config.LeasingParties;
 import com.digitalasset.demo.config.LedgerConfig;
-import com.digitalasset.demo.security.AuthUtils;
 import com.digitalasset.demo.security.TokenProvider;
 import com.digitalasset.transcode.Converter;
 import com.digitalasset.transcode.codec.proto.ProtobufCodec;
@@ -33,48 +33,97 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+/**
+ * Submits commands to Canton, as one of the parties this deployment can act for.
+ *
+ * <p>One connection per organisation, not one per process. Each party lives on its own participant
+ * and can only be acted for through that node with that node's own token, so the acting party
+ * decides the channel — there is no connection that could submit as somebody else even by mistake.
+ *
+ * <p>Every entry point therefore takes the acting party. Pass the authenticated party, which is
+ * what {@code AuthUtils.asAuthenticatedParty} hands you; a party this deployment has no connection
+ * for is a programming error and fails fast rather than reaching the wrong node.
+ */
 @Component
 public class LedgerApi {
   private final String APP_ID;
-  private final CommandSubmissionServiceGrpc.CommandSubmissionServiceFutureStub submission;
-  private final CommandServiceGrpc.CommandServiceFutureStub commands;
+  private final Map<String, Connection> connections;
   private final Dictionary<Converter<Object, ValueOuterClass.Value>> dto2Proto;
   private final Dictionary<Converter<ValueOuterClass.Value, Object>> proto2Dto;
 
   private final Logger logger = LoggerFactory.getLogger(LedgerApi.class);
-  private final String appProviderParty;
+
+  /** One participant's stubs. The party is the key, so it is not repeated in here. */
+  private record Connection(
+      CommandSubmissionServiceGrpc.CommandSubmissionServiceFutureStub submission,
+      CommandServiceGrpc.CommandServiceFutureStub commands) {}
 
   @Autowired
   public LedgerApi(
-      LedgerConfig ledgerConfig, Optional<TokenProvider> tokenProvider, AuthUtils authUtils) {
+      LedgerConfig ledgerConfig, Optional<TokenProvider> tokenProvider, LeasingParties parties) {
     APP_ID = ledgerConfig.getApplicationId();
-    appProviderParty = authUtils.getAppProviderPartyId();
-    ManagedChannelBuilder<?> builder =
-        ManagedChannelBuilder.forAddress(ledgerConfig.getHost(), ledgerConfig.getPort())
-            .usePlaintext();
-    if (tokenProvider.isEmpty()) {
-      throw new IllegalStateException("TokenProvider is required for authentication");
+
+    Map<String, Connection> built = new LinkedHashMap<>();
+    for (LeasingParties.Deployment deployment : parties.active()) {
+      // Shared-secret mode hands each party its own backend token through the onboarding
+      // volume. In oauth2 mode there is no such token and the backend mints one from client
+      // credentials instead, which is what TokenProvider does.
+      TokenProvider token;
+      if (deployment.getToken() != null && !deployment.getToken().isBlank()) {
+        String value = deployment.getToken();
+        token = () -> value;
+      } else {
+        token =
+            tokenProvider.orElseThrow(
+                () ->
+                    new IllegalStateException(
+                        "No ledger token for "
+                            + deployment.getParty()
+                            + " and no TokenProvider to mint one"));
+      }
+
+      ManagedChannel channel =
+          ManagedChannelBuilder.forAddress(ledgerConfig.getHost(), deployment.getLedgerPort())
+              .usePlaintext()
+              .intercept(new Interceptor(token))
+              .build();
+
+      // Single log statement, not duplicating attributes for spans, so leaving as-is:
+      logger
+          .atInfo()
+          .addKeyValue("host", ledgerConfig.getHost())
+          .addKeyValue("port", deployment.getLedgerPort())
+          .addKeyValue("party", deployment.getParty())
+          .addKeyValue("role", deployment.getRole())
+          .log("Connected to ledger");
+
+      built.put(
+          deployment.getParty(),
+          new Connection(
+              CommandSubmissionServiceGrpc.newFutureStub(channel),
+              CommandServiceGrpc.newFutureStub(channel)));
     }
-    builder.intercept(new Interceptor(tokenProvider.get()));
-    ManagedChannel channel = builder.build();
-
-    // Single log statement, not duplicating attributes for spans, so leaving as-is:
-    logger
-        .atInfo()
-        .addKeyValue("host", ledgerConfig.getHost())
-        .addKeyValue("port", ledgerConfig.getPort())
-        .log("Connected to ledger");
-
-    submission = CommandSubmissionServiceGrpc.newFutureStub(channel);
-    commands = CommandServiceGrpc.newFutureStub(channel);
+    connections = Map.copyOf(built);
 
     ProtobufCodec protoCodec = new ProtobufCodec();
     dto2Proto = Utils.getConverters(Daml.ENTITIES, protoCodec);
     proto2Dto = Utils.getConverters(protoCodec, Daml.ENTITIES);
   }
 
+  private Connection connection(String actingParty) {
+    Connection connection = connections.get(actingParty);
+    if (connection == null) {
+      throw new IllegalArgumentException(
+          String.format(
+              "No ledger connection for party %s. This deployment can act as %s.",
+              actingParty, connections.keySet()));
+    }
+    return connection;
+  }
+
   @WithSpan
-  public <T extends Template> CompletableFuture<Void> create(T entity, String commandId) {
+  public <T extends Template> CompletableFuture<Void> create(
+      String actingParty, T entity, String commandId) {
     var ctx =
         tracingCtx(
             logger,
@@ -83,6 +132,8 @@ public class LedgerApi {
             commandId,
             "templateId",
             entity.templateId().toString(),
+            "actingParty",
+            actingParty,
             "applicationId",
             APP_ID);
     return traceWithStartEvent(
@@ -94,7 +145,7 @@ public class LedgerApi {
               .getCreateBuilder()
               .setTemplateId(toIdentifier(entity.templateId()))
               .setCreateArguments(payload.getRecord());
-          return submitCommands(List.of(command.build()), commandId)
+          return submitCommands(actingParty, List.of(command.build()), commandId)
               .thenApply(submitResponse -> null);
         });
   }
@@ -102,13 +153,14 @@ public class LedgerApi {
   @WithSpan
   public <T extends Template, Result, C extends Choice<T, Result>>
       CompletableFuture<Result> exerciseAndGetResult(
-          ContractId<T> contractId, C choice, String commandId) {
-    return exerciseAndGetResult(contractId, choice, commandId, List.of());
+          String actingParty, ContractId<T> contractId, C choice, String commandId) {
+    return exerciseAndGetResult(actingParty, contractId, choice, commandId, List.of());
   }
 
   @WithSpan
   public <T extends Template, Result, C extends Choice<T, Result>>
       CompletableFuture<Result> exerciseAndGetResult(
+          String actingParty,
           ContractId<T> contractId,
           C choice,
           String commandId,
@@ -125,6 +177,8 @@ public class LedgerApi {
             choice.choiceName(),
             "templateId",
             choice.templateId().toString(),
+            "actingParty",
+            actingParty,
             "applicationId",
             APP_ID);
     return trace(
@@ -144,8 +198,8 @@ public class LedgerApi {
           CommandsOuterClass.Commands.Builder commandsBuilder =
               CommandsOuterClass.Commands.newBuilder()
                   .setCommandId(commandId)
-                  .addActAs(appProviderParty)
-                  .addReadAs(appProviderParty)
+                  .addActAs(actingParty)
+                  .addReadAs(actingParty)
                   .addCommands(cmdBuilder.build());
 
           if (disclosedContracts != null && !disclosedContracts.isEmpty()) {
@@ -155,7 +209,7 @@ public class LedgerApi {
           var eventFormat =
               TransactionFilterOuterClass.EventFormat.newBuilder()
                   .putFiltersByParty(
-                      appProviderParty, TransactionFilterOuterClass.Filters.newBuilder().build())
+                      actingParty, TransactionFilterOuterClass.Filters.newBuilder().build())
                   .build();
           var transactionShape =
               TransactionFilterOuterClass.TransactionShape.TRANSACTION_SHAPE_LEDGER_EFFECTS;
@@ -172,7 +226,8 @@ public class LedgerApi {
 
           addEventWithAttributes(Span.current(), "built ledger submit request", Map.of());
           logger.info("Submitting ledger command");
-          return toCompletableFuture(commands.submitAndWaitForTransaction(request))
+          return toCompletableFuture(
+                  connection(actingParty).commands().submitAndWaitForTransaction(request))
               .thenApply(
                   response -> {
                     TransactionOuterClass.Transaction txTree = response.getTransaction();
@@ -206,12 +261,13 @@ public class LedgerApi {
 
   @WithSpan
   public CompletableFuture<CommandSubmissionServiceOuterClass.SubmitResponse> submitCommands(
-      List<CommandsOuterClass.Command> cmds, String commandId) {
-    return submitCommands(cmds, commandId, List.of());
+      String actingParty, List<CommandsOuterClass.Command> cmds, String commandId) {
+    return submitCommands(actingParty, cmds, commandId, List.of());
   }
 
   @WithSpan
   public CompletableFuture<CommandSubmissionServiceOuterClass.SubmitResponse> submitCommands(
+      String actingParty,
       List<CommandsOuterClass.Command> cmds,
       String commandId,
       List<CommandsOuterClass.DisclosedContract> disclosedContracts) {
@@ -223,6 +279,8 @@ public class LedgerApi {
             cmds.size(),
             "commandId",
             commandId,
+            "actingParty",
+            actingParty,
             "applicationId",
             APP_ID);
     return trace(
@@ -231,8 +289,8 @@ public class LedgerApi {
           CommandsOuterClass.Commands.Builder commandsBuilder =
               CommandsOuterClass.Commands.newBuilder()
                   .setCommandId(commandId)
-                  .addActAs(appProviderParty)
-                  .addReadAs(appProviderParty)
+                  .addActAs(actingParty)
+                  .addReadAs(actingParty)
                   .addAllCommands(cmds);
 
           if (disclosedContracts != null && !disclosedContracts.isEmpty()) {
@@ -244,7 +302,7 @@ public class LedgerApi {
                   .setCommands(commandsBuilder.build())
                   .build();
 
-          return toCompletableFuture(submission.submit(request));
+          return toCompletableFuture(connection(actingParty).submission().submit(request));
         });
   }
 

@@ -64,9 +64,9 @@ const AuthenticatedLinks: React.FC = () => {
                 </>
             )}
             {/*
-                Outside the session check, unlike everything above: the leasing party registry
-                starts empty and its endpoints are open, so this has to be reachable before
-                there is anyone to log in as.
+                Outside the session check, unlike everything above: /actors is open, because a
+                list of who you could log in as has to be readable before you have logged in
+                as any of them.
             */}
             <li className="nav-item">
                 <Link className="nav-link" to="/parties">Parties</Link>

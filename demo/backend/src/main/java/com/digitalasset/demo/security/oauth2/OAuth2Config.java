@@ -38,10 +38,10 @@ import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 @Profile("oauth2")
 public class OAuth2Config {
 
-  @Value("${application.tenants.AppProvider.partyId}")
+  @Value("${application.tenants.CarDealer.partyId}")
   private String partyId;
 
-  @Value("${application.tenants.AppProvider.tenantId}")
+  @Value("${application.tenants.CarDealer.tenantId}")
   private String tenantId;
 
   private final OAuth2AuthenticationSuccessHandler authenticationSuccessHandler;
@@ -67,21 +67,14 @@ public class OAuth2Config {
     http.csrf(
             (csrf) ->
                 csrf.csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
-                    .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
-                    // The party registrations, which are `permitAll` below. CSRF protection
-                    // stops a third-party page from spending a *logged-in* user's authority;
-                    // these endpoints borrow no authority, because anyone may call them
-                    // directly with curl. So there is nothing to protect here — and requiring
-                    // a token would break the case that has to work, a first registration from
-                    // a browser that has no session and so no XSRF-TOKEN cookie yet.
-                    .ignoringRequestMatchers("/car-dealers", "/leasing-companies", "/customers"))
+                    .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
         .authorizeHttpRequests(
             authorize ->
                 authorize
                     // Reporting a failure is not a second thing to authorize. Spring forwards
                     // to /error to render one, which re-enters this chain keeping the original
-                    // method — so without this, a 400 or 409 from an unauthenticated POST
-                    // (a duplicate party name, say) comes back as a 401 instead.
+                    // method — so without this, a 4xx from an unauthenticated request comes
+                    // back as a 401 instead.
                     .dispatcherTypeMatchers(DispatcherType.ERROR)
                     .permitAll()
                     .requestMatchers(
@@ -93,15 +86,10 @@ public class OAuth2Config {
                     .permitAll()
                     .requestMatchers(HttpMethod.POST, "/logout")
                     .permitAll()
-                    // The vehicle leasing party registry, open on purpose: it starts empty, so
-                    // putting registration behind a login would deadlock, and a party-picker
-                    // has to list who exists before anyone has been picked. A demo affordance
-                    // — registering a party is really an administrative act — so do not read
-                    // these two lines as a pattern to follow for domain endpoints.
+                    // Who is in this deal, open on purpose: it is the login screen's
+                    // counterpart, so it has to be readable before anyone has logged in, and
+                    // it discloses nothing a party id does not already disclose.
                     .requestMatchers(HttpMethod.GET, "/actors")
-                    .permitAll()
-                    .requestMatchers(
-                        HttpMethod.POST, "/car-dealers", "/leasing-companies", "/customers")
                     .permitAll()
                     .requestMatchers("/admin/**")
                     .hasRole("ADMIN")
@@ -141,7 +129,7 @@ public class OAuth2Config {
           public Collection<GrantedAuthority> convert(Jwt jwt) {
             Collection<GrantedAuthority> authorities =
                 new HashSet<>(defaultGrantedAuthoritiesConverter.convert(jwt));
-            // there is only one AppProvider issuer that can issue JWT to authenticate to
+            // there is only one CarDealer issuer that can issue JWT to authenticate to
             // ResourceServer
             // we consider anybody with JWT from that issuer to be admin
             authorities.add(new SimpleGrantedAuthority("ROLE_ADMIN"));

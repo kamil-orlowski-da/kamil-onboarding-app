@@ -51,8 +51,8 @@ const LoginView: React.FC = () => {
                         ))}
                     </tbody>
                 </table>
-                <div>AppProvider user: app-provider, password: abc123</div>
-                <div>AppUser user: app-user, password: abc123</div>
+                <div>CarDealer user: car-dealer, password: abc123</div>
+                <div>Customer user: customer, password: abc123</div>
             </div>
         ) : (
             <div className="login-container">
@@ -64,8 +64,11 @@ const LoginView: React.FC = () => {
                         <button type="submit" name="submit" className="form-button">Sign in</button>
                     </div>
                 </form>
-                <div>AppProvider user: app-provider</div>
-                <div>AppUser user: app-user</div>
+                {/* One login per organisation: whoever you sign in as is the party every
+                    request acts for, on that organisation's own participant. */}
+                <div>Car dealer: dealer</div>
+                <div>Leasing company: leasing</div>
+                <div>Customer: customer</div>
             </div>
 
         )

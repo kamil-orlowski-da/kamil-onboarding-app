@@ -45,7 +45,13 @@ DOCKER_COMPOSE_FILES := -f compose.yaml
 ####  Setup Splice LocalNet
 ############################################################################
 DOCKER_COMPOSE_FILES += -f ${LOCALNET_DIR}/compose.yaml
-DOCKER_COMPOSE_PROFILES := --profile app-provider --profile app-user --profile sv --profile swagger-ui
+DOCKER_COMPOSE_PROFILES := --profile car-dealer --profile customer --profile sv --profile swagger-ui
+# The leasing company has no Keycloak realm of its own, so in oauth2 mode its stack stays down
+# and the demo runs with the two organisations it has always had. Everything below that is
+# gated the same way for the same reason.
+ifneq ($(AUTH_MODE),oauth2)
+  DOCKER_COMPOSE_PROFILES += --profile leasing-company
+endif
 DOCKER_COMPOSE_ENVFILE := --env-file .env --env-file .env.local --env-file ${LOCALNET_DIR}/compose.env --env-file ${LOCALNET_DIR}/env/common.env
 ifeq ($(RESOURCE_CONSTRAINTS_ENABLED),true)
   RESOURCE_CONSTRAINT_CONFIG := -f ${LOCALNET_DIR}/resource-constraints.yaml
@@ -86,9 +92,11 @@ endif
 ####  PQS
 ############################################################################
 DOCKER_COMPOSE_FILES += -f ${MODULES_DIR}/pqs/compose.yaml
-DOCKER_COMPOSE_PROFILES += --profile pqs-app-provider
-ifeq ($(PQS_APP_USER_PROFILE),on)
-  DOCKER_COMPOSE_PROFILES += --profile pqs-app-user
+# One Scribe pipeline per participant: a party's contracts reach only its own PQS database, so
+# a backend reading as that party has nowhere else to look.
+DOCKER_COMPOSE_PROFILES += --profile pqs-car-dealer
+ifneq ($(AUTH_MODE),oauth2)
+  DOCKER_COMPOSE_PROFILES += --profile pqs-customer --profile pqs-leasing-company
 endif
 ifeq ($(PQS_SV_PROFILE),on)
   DOCKER_COMPOSE_PROFILES += --profile pqs-sv
@@ -217,8 +225,7 @@ build-docker-images: docker-available
 .PHONY: restart-backend
 restart-backend: build-backend docker-available ## Build and start the application
 	$(call docker-compose, rm -s -f backend-service)
-	$(call docker-compose, rm -s -f register-app-user-tenant)
-	$(call docker-compose, ${DOCKER_COMPOSE_OBSERVABILITY_FILES} $(RESOURCE_CONSTRAINT_CONFIG) up -d --no-recreate register-app-user-tenant)
+	$(call docker-compose, ${DOCKER_COMPOSE_OBSERVABILITY_FILES} $(RESOURCE_CONSTRAINT_CONFIG) up -d --no-recreate backend-service)
 
 .PHONY: restart-frontend
 restart-frontend: build-frontend docker-available ## Build and start the application
@@ -434,7 +441,7 @@ run-command:
 
 # Helpers to open URLs in the browser
 # open-app-ui: ## Open the Application UI in the active browser
-$(eval $(call open-url-target,open-app-ui,http://app-provider.localhost:3000))
+$(eval $(call open-url-target,open-app-ui,http://car-dealer.localhost:3000))
 # open-observe: ## Open the Grafana UI in the active browser
 $(eval $(call open-url-target,open-observe,http://localhost:3030))
 # open-sv-wallet: ## Open the Super Validator wallet UI in the active browser
@@ -443,7 +450,9 @@ $(eval $(call open-url-target,open-sv-wallet,http://wallet.localhost:4000))
 $(eval $(call open-url-target,open-sv-interface,http://sv.localhost:4000))
 # open-sv-scan: ## Open the Super Validator Scan UI in the active browser
 $(eval $(call open-url-target,open-sv-scan,http://scan.localhost:4000))
-# open-app-user-wallet: ## Open the App User wallet UI in the active browser
-$(eval $(call open-url-target,open-app-user-wallet,http://wallet.localhost:2000))
+# open-customer-wallet: ## Open the Customer wallet UI in the active browser
+$(eval $(call open-url-target,open-customer-wallet,http://wallet.localhost:2000))
+# open-leasing-company-wallet: ## Open the Leasing Company wallet UI in the active browser
+$(eval $(call open-url-target,open-leasing-company-wallet,http://wallet.localhost:5000))
 # open-swagger-ui: ## Open Swagger UI to view Canton JSON API V2 Open API in the active browser
 $(eval $(call open-url-target,open-swagger-ui,http://localhost:9090))

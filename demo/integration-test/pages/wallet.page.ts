@@ -22,8 +22,8 @@ export default class Wallet {
   public async onboardWalletUser(keycloak: Keycloak, userId: string, partyId: string): Promise<void> {
     const validator = 'localhost:2' + process.env.VALIDATOR_ADMIN_API_PORT_SUFFIX!;
     const validatorOperatorToken = await keycloak.getAdminToken(
-      process.env.AUTH_APP_USER_VALIDATOR_CLIENT_SECRET!,
-      process.env.AUTH_APP_USER_VALIDATOR_CLIENT_ID!
+      process.env.AUTH_CUSTOMER_VALIDATOR_CLIENT_SECRET!,
+      process.env.AUTH_CUSTOMER_VALIDATOR_CLIENT_ID!
     );
     await onboardWalletUser(this.page.request, validatorOperatorToken, userId, partyId, validator);
   }
@@ -34,7 +34,7 @@ export default class Wallet {
     await expect(this.page.getByText('Please re-authenticate to continue')).toBeVisible();
     await this.page.getByRole('textbox', {name: 'Password'}).fill(DEFAULT_PASSWORD);
     await this.page.getByRole('button', {name: 'Sign In'}).click();
-    await expect(this.page.locator('#logged-in-user').getByRole('textbox')).toHaveValue(/.*app-user::.*/);
+    await expect(this.page.locator('#logged-in-user').getByRole('textbox')).toHaveValue(/.*customer::.*/);
   }
 
   public async tap(amount: number): Promise<void> {

@@ -4,7 +4,7 @@ import static com.digitalasset.demo.service.ServiceUtils.traceServiceCallAsync;
 import static com.digitalasset.demo.utility.TracingUtils.tracingCtx;
 
 import com.digitalasset.demo.api.ActorsApi;
-import com.digitalasset.demo.registry.PartyRegistry;
+import com.digitalasset.demo.config.LeasingParties;
 import io.opentelemetry.instrumentation.annotations.WithSpan;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -17,21 +17,22 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
- * The one registry read: everybody, whatever their role.
+ * Who is in this deal: the three organisations, read from configuration.
  *
- * <p>Unauthenticated, and not scoped to an acting party — a party-picker has to list who exists
- * before anyone has been picked. See {@code PartyRegistry} for why that is a property of the demo
- * rather than a pattern to carry forward.
+ * <p>Unauthenticated, and not scoped to an acting party. It is the login screen's counterpart —
+ * before you have picked a party you need to see which ones there are — and it discloses nothing a
+ * party id does not already disclose. Contrast every vehicle endpoint, which is authenticated
+ * because it reads a particular party's contracts.
  */
 @Controller
 @RequestMapping("${openapi.asset.base-path:}")
 public class ActorsApiImpl implements ActorsApi {
   private static final Logger logger = LoggerFactory.getLogger(ActorsApiImpl.class);
-  private final PartyRegistry registry;
+  private final LeasingParties parties;
 
   @Autowired
-  public ActorsApiImpl(PartyRegistry registry) {
-    this.registry = registry;
+  public ActorsApiImpl(LeasingParties parties) {
+    this.parties = parties;
   }
 
   @Override
@@ -39,6 +40,13 @@ public class ActorsApiImpl implements ActorsApi {
   public CompletableFuture<ResponseEntity<List<Actor>>> listActors() {
     var ctx = tracingCtx(logger, "listActors");
     return traceServiceCallAsync(
-        ctx, () -> CompletableFuture.supplyAsync(() -> ResponseEntity.ok(registry.listActors())));
+        ctx,
+        () ->
+            CompletableFuture.supplyAsync(
+                () ->
+                    ResponseEntity.ok(
+                        parties.active().stream()
+                            .map(d -> new Actor(d.getParty(), d.getRole(), d.getName()))
+                            .toList())));
   }
 }

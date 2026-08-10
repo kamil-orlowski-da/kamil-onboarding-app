@@ -1,10 +1,14 @@
 services:
-  pqs-app-provider:
+  pqs-car-dealer:
     mem_limit: 1g
     environment:
       _JAVA_OPTIONS: "-XX:-UseCompressedOops -Xms512m -Xmx768m"
 
-  pqs-app-user:
+  pqs-customer:
+    mem_limit: 1g
+    environment:
+      _JAVA_OPTIONS: "-XX:-UseCompressedOops -Xms512m -Xmx768m"
+  pqs-leasing-company:
     mem_limit: 1g
     environment:
       _JAVA_OPTIONS: "-XX:-UseCompressedOops -Xms512m -Xmx768m"

@@ -6,9 +6,10 @@ everything else at this level is upstream's), so everything described here reads
 against it.
 
 The story: a **car dealer** supplies a vehicle, a **leasing company** finances it and owns
-it for the term, a **customer** leases it and may buy it out at the end. So far only the
-parties exist. The leasing workflow between them does not — there is no Daml model for it
-yet, and `demo/daml/` is still upstream's licensing example.
+it for the term, a **customer** leases it and may buy it out at the end. Each of the three
+is a real Canton party on a participant of its own, so what one of them can see is decided
+by the ledger rather than by this application. So far only the parties exist. The leasing
+workflow between them does not — there is no Daml model for it yet.
 
 A separate file rather than a section in upstream's `README.md`, so bumping the quickstart
 stays a merge instead of a reconciliation. What the quickstart gave us — login, tenant
@@ -21,11 +22,13 @@ sequence diagrams in [QUICKSTART-FLOWS.md](QUICKSTART-FLOWS.md).
 
 | Where | What |
 | --- | --- |
-| `demo/common/openapi.yaml` | `Parties` tag: `GET /actors`, `POST /car-dealers`, `POST /leasing-companies`, `POST /customers`; the `Role`/`Actor` schemas; `leasingRole` on `AuthenticatedUser` |
-| `demo/backend/.../registry/PartyRegistry.java` | Who exists and what part they play. In memory, lost on restart |
-| `demo/backend/.../service/*ApiImpl.java` | `ActorsApiImpl`, `CarDealersApiImpl`, `LeasingCompaniesApiImpl`, `CustomersApiImpl`, and `PartyRequests` for what counts as a valid name |
-| `demo/backend/.../service/UserApiImpl.java` | Reports the caller's `leasingRole`, if the registry knows one |
-| `demo/backend/.../security/` | Both filter chains permit the registry paths |
+| `demo/docker/modules/localnet/` | A third organisation: the `leasing-company` participant, validator, wallet and ANS UIs on port prefix `5`. `app-provider` and `app-user` renamed to `car-dealer` and `customer` |
+| `demo/common/openapi.yaml` | `Parties` tag: `GET /actors`; the `Role`/`Actor` schemas; `leasingRole` on `AuthenticatedUser` |
+| `demo/backend/.../config/LeasingParties.java` | The three organisations and how to reach each: party, token, ledger port, PQS database |
+| `demo/backend/.../ledger/LedgerApi.java` | One gRPC channel per participant, chosen by the acting party |
+| `demo/backend/.../pqs/Pqs.java` | One PQS database per participant; every read names the party reading |
+| `demo/backend/.../service/*ApiImpl.java` | `ActorsApiImpl` lists the three from config; `UserApiImpl` reports the caller's `leasingRole` |
+| `demo/backend/.../security/` | Both filter chains permit `GET /actors`; three shared-secret logins, one per organisation |
 | `demo/frontend/src/` | `views/PartiesView.tsx`, `stores/partyStore.tsx`, `roles.ts`, plus the route in `App.tsx` and the nav link in `Header.tsx` |
 | `demo/daml/leasing/`, `leasing-tests/` | The Daml package the leasing contracts go in, and its test package. Both empty so far |
 
@@ -35,10 +38,16 @@ Upstream's licensing demo API is gone: the `/app-install-requests`, `/app-instal
 `/licenses` and `/license-renewal-requests` paths, their four `*ApiImpl` classes, and the
 views, stores and modals that drove them (`AppInstallsView`, `LicensesView`,
 `appInstallStore`, `licenseStore`, the three `License*Modal`s, `types.ts`), plus
-`workflow.spec.ts` and its page objects. What remains of the HTTP API is the leasing
-registry and the infrastructure around it — `/feature-flags`, `/login-links`, `/user` and
-`/admin/tenant-registrations`, which is how an App User's party and OAuth2 client get into
-the app in the first place.
+`workflow.spec.ts` and its page objects. What remains of the HTTP API is `GET /actors` and
+the infrastructure around it — `/feature-flags`, `/login-links`, `/user` and
+`/admin/tenant-registrations`.
+
+The party registry went with the split. `PartyRegistry`, the three `POST` registrations that
+wrote to it, `PartyRequests`, and the `register-app-user-tenant` container that registered a
+tenant at runtime are all gone: with one participant per organisation there is a fixed cast of
+three, each with a party its own validator allocated, so who exists is configuration rather
+than something to create. `GET /actors` now reads `LeasingParties`, and the **This is me**
+checkbox has nothing left to do — the party you are logged in as *is* one of the three.
 
 The Daml model went too. Upstream's `daml/licensing/` and its tests are replaced by
 `demo/daml/leasing/`, a package with no templates in it yet, and the
@@ -80,37 +89,82 @@ make status    # what is up
 make stop
 ```
 
-Then <http://app-provider.localhost:3000>, or `make start-vite-dev` for the frontend with
+Then <http://car-dealer.localhost:3000>, or `make start-vite-dev` for the frontend with
 hot reload on port 5173. **Parties** is in the nav — and stays there when logged out, which
 is deliberate (see below).
 
-Backend only, without the browser:
+Three logins, one per organisation, and the login is what picks the party:
+
+| Log in as | Acts as | Participant | Wallet |
+| --- | --- | --- | --- |
+| `dealer` | the car dealer | `3901` | <http://wallet.localhost:3000> |
+| `customer` | the customer | `2901` | <http://wallet.localhost:2000> |
+| `leasing` | the leasing company | `5901` | <http://wallet.localhost:5000> |
+
+Log in as each in turn and the **Parties** screen marks a different row as you, `/user`
+reports a different party, and the wallet link points at a different organisation's UI port.
+That is the whole of what three participants buys until there are contracts to move between
+them.
+
+Backend only, without the browser. `/actors` needs no authentication:
 
 ```bash
-curl -X POST localhost:8080/car-dealers -H 'Content-Type: application/json' \
-  -d '{"name":"Acme Motors"}'          # 201, party "CarDealer::acme-motors"
-curl localhost:8080/actors             # everyone, whatever their role
+curl localhost:8080/actors      # the three organisations, with their real party ids
+
+curl -c jar -X POST localhost:8080/login -d 'username=dealer'
+curl -b jar localhost:8080/user
 ```
+
+## One backend, three participants
+
+Each organisation gets a full LocalNet stack — participant node, Splice validator, wallet and
+ANS UIs, its own databases, its own port prefix — because that is the unit cn-quickstart
+models. A party is created by its own validator from a `validator-party-hint` and lives on
+exactly one node, so this is what makes the three of them genuinely separate rather than three
+labels over one ledger.
+
+| Organisation | Port prefix | UI port | Was |
+| --- | --- | --- | --- |
+| `car-dealer` | `3` | 3000 | `app-provider` |
+| `customer` | `2` | 2000 | `app-user` |
+| `leasing-company` | `5` | 5000 | — |
+
+The application tier stays single. One `backend-service` on 8080 opens one gRPC channel and
+one PQS datasource per participant and picks between them by the party you are logged in as:
+`LeasingParties` holds the three, `LedgerApi` keys its connections by party, and every `Pqs`
+read takes the party reading. So the backend never chooses a party — the session does, through
+the tenant its username belongs to — and there is no connection that could submit as somebody
+else even by mistake, because the credentials for a party only exist on its own node.
+
+**The LocalNet fork.** `demo/docker/modules/` came from cn-quickstart verbatim, and renaming
+`app-provider` to `car-dealer` and `app-user` to `customer` touches nearly every file in it.
+A future quickstart bump is therefore a reconciliation rather than a merge. That is the price
+of names that match the domain, paid deliberately. Two things were left alone: the vendored
+Splice test sources under `daml/external-test-sources/`, where `app-provider` is Splice's own
+test party name and unrelated to our topology, and `docker/modules/devnet/`, a standalone
+deployment target whose Keycloak realm name is a contract with an external splice-node.
+
+**oauth2 mode still runs two organisations.** The leasing company has no Keycloak realm — the
+realm files are 2,300 lines of generated JSON with cross-referenced UUIDs, and adding a third
+by hand is a separate job — so `make start` gates its profile, its PQS and the customer's PQS
+on `AUTH_MODE`. In oauth2 the stack is exactly what it was before the split, under the new
+names; in shared-secret, which is what `.env.local` selects, all three run. The backend needs
+no switch for this: a `leasing.parties` entry whose party id is blank is simply dropped.
 
 ## Two things that will look wrong
 
-**The registry is open.** `GET /actors` and the three registrations need no authentication
-— they are `permitAll` in both `OAuth2Config` and `SharedSecretConfig`, and the POSTs are
-exempt from CSRF. The registry starts empty, so putting registration behind a login would
-deadlock, and a party-picker has to list who exists before anyone has been picked. That is
-a property of this demo, not a pattern for domain endpoints: registering a party is really
-an administrative act, and on a real deployment these entries come from an identity
-provider instead.
+**`/actors` is open.** It needs no authentication — `permitAll` in both `OAuth2Config` and
+`SharedSecretConfig`. It is the login screen's counterpart, a list of who you could log in as,
+so it has to be readable before anyone has logged in, and it discloses nothing a party id does
+not already disclose. Every other endpoint is authenticated, and each one reads or writes as
+the caller's own party.
 
-**Registering a party is not logging in as one.** Identity comes from the quickstart's own
-login. The registry only says what part a party plays in the leasing story. The two meet
-through the optional `party` field on a registration:
-
-- omit it and the id is derived from the name (`CarDealer::acme-motors`) — enough to fill
-  a screen, works from curl, but belongs to no ledger party, so nothing can recognise you
-  as it later;
-- pass the party id you are logged in as — the **This is me** checkbox on each form — and
-  `GET /user` reports that `leasingRole` from then on.
+**An unknown party is an error, not an empty answer.** `Pqs` and `LedgerApi` both fail loudly
+with the list of parties they do know rather than quietly falling back to one of them, because
+reading the wrong participant's database returns wrong contracts instead of no contracts. When
+contracts arrive, the failure mode to watch for is the opposite one: an empty result is how a
+missing `ReadAs` grant, a stalled Scribe pipeline and correct Canton isolation all look from
+this side of the API.
 
 ## Adding the leasing workflow
 

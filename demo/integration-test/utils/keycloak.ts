@@ -13,14 +13,14 @@ export class Keycloak {
 
   public async createUser(partyId: string, tag: string): Promise<string> {
     const token = await this.getKeycloakAdminToken()
-    const res = await this.kcRequest.post('/admin/realms/AppUser/users', {
+    const res = await this.kcRequest.post('/admin/realms/Customer/users', {
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       },
       data: {
-        username: `app-user-${tag}`,
-        email: `app-user-${tag}@app-user.localhost`,
+        username: `customer-${tag}`,
+        email: `customer-${tag}@customer.localhost`,
         firstName: 'app',
         lastName: `user ${tag}`,
         enabled: true,
@@ -72,7 +72,7 @@ export class Keycloak {
   ): Promise<string> {
     console.log(`Get Admin Token ${clientId}`)
     const res = await this.kcRequest.post(
-      '/realms/AppUser/protocol/openid-connect/token',
+      '/realms/Customer/protocol/openid-connect/token',
       {
         headers: {'Content-Type': 'application/x-www-form-urlencoded'},
         form: {
@@ -98,7 +98,7 @@ export class Keycloak {
     clientId: string,
   ): Promise<string> {
     const res = await this.kcRequest.post(
-      '/realms/AppUser/protocol/openid-connect/token',
+      '/realms/Customer/protocol/openid-connect/token',
       {
         headers: {'Content-Type': 'application/x-www-form-urlencoded'},
         form: {

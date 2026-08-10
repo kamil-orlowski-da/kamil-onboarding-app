@@ -20,7 +20,7 @@ final class AuthService
     implements AuthenticatedPartyProvider, AuthenticatedUserProvider, TokenProvider {
 
   private final OAuth2AuthorizedClientManager authorizedClientManager;
-  static final String CLIENT_REGISTRATION_ID = "AppProviderBackend";
+  static final String CLIENT_REGISTRATION_ID = "CarDealerBackend";
 
   AuthService(OAuth2AuthorizedClientManager authorizedClientManager) {
     this.authorizedClientManager = authorizedClientManager;

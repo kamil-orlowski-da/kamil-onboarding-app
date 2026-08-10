@@ -516,6 +516,7 @@ This opens port 5005. Use the following JVM agent options for your remote debugg
 ```
 -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
 ```
+```
 Configure your IDE (IntelliJ, VS Code) to attach to port 5005 for step-through debugging.
 
 Example in IntelliJ Idea

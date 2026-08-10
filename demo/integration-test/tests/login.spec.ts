@@ -4,7 +4,7 @@ import {PROVIDER_STORAGE, USER_STORAGE} from './global.ts';
 import {promises as fs} from 'fs';
 
 // Reused runtime values
-const APP_PROVIDER_LOGIN_URL = 'http://app-provider.localhost:3000/login';
+const CAR_DEALER_LOGIN_URL = 'http://car-dealer.localhost:3000/login';
 const WALLET_URL = 'http://wallet.localhost:2000/';
 const DEFAULT_PASSWORD = 'abc123';
 
@@ -35,32 +35,32 @@ test.describe('Authentication setup', () => {
     await userContext.close();
   });
 
-  test('AppProvider can log in', async () => {
-    await providerPage.goto(APP_PROVIDER_LOGIN_URL);
-    // Has AppProvider login link
-    await providerPage.getByRole('link', {name: 'AppProvider'}).click();
-    await providerPage.getByRole('textbox', {name: 'Username or email'}).fill('app-provider');
+  test('CarDealer can log in', async () => {
+    await providerPage.goto(CAR_DEALER_LOGIN_URL);
+    // Has CarDealer login link
+    await providerPage.getByRole('link', {name: 'CarDealer'}).click();
+    await providerPage.getByRole('textbox', {name: 'Username or email'}).fill('car-dealer');
     await providerPage.getByRole('textbox', {name: 'Password'}).fill(DEFAULT_PASSWORD);
     await providerPage.getByRole('button', {name: 'Sign In'}).click();
     await expect(providerPage.locator('#user-name')).toHaveText('app provider');
   });
 
-  test('AppUser can log in', async () => {
-    await userPage.goto(APP_PROVIDER_LOGIN_URL);
-    // Has AppUser login link
-    await userPage.getByRole('link', {name: 'AppUser'}).click();
-    await userPage.getByRole('textbox', {name: 'Username or email'}).fill('app-user');
+  test('Customer can log in', async () => {
+    await userPage.goto(CAR_DEALER_LOGIN_URL);
+    // Has Customer login link
+    await userPage.getByRole('link', {name: 'Customer'}).click();
+    await userPage.getByRole('textbox', {name: 'Username or email'}).fill('customer');
     await userPage.getByRole('textbox', {name: 'Password'}).fill(DEFAULT_PASSWORD);
     await userPage.getByRole('button', {name: 'Sign In'}).click();
     await expect(userPage.locator('#user-name')).toHaveText('app user');
   });
 
-  test('AppUser can sign in to wallet UI', async () => {
+  test('Customer can sign in to wallet UI', async () => {
     await userPage.goto(WALLET_URL);
     await userPage.getByRole('button', {name: 'Log In with OAuth2'}).click();
     await expect(userPage.getByText('Please re-authenticate to continue')).toBeVisible();
     await userPage.getByRole('textbox', {name: 'Password'}).fill(DEFAULT_PASSWORD);
     await userPage.getByRole('button', {name: 'Sign In'}).click();
-    await expect(userPage.locator('#logged-in-user').getByRole('textbox')).toHaveValue(/^app_user_/);
+    await expect(userPage.locator('#logged-in-user').getByRole('textbox')).toHaveValue(/^customer_/);
   });
 });

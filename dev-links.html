@@ -80,54 +80,69 @@
   <h1>Vehicle Leasing &mdash; local dev</h1>
   <p class="sub">LocalNet UIs exposed by <code>./dev.sh</code>.</p>
   <p class="legend">
-    Ports encode the party: <code>2xxx</code> App User &middot; <code>3xxx</code> App Provider (that's us)
-    &middot; <code>4xxx</code> Super Validator. All <code>*.localhost</code> names resolve to 127.0.0.1.
+    Ports encode the organisation: <code>2xxx</code> Customer &middot; <code>3xxx</code> Car Dealer
+    &middot; <code>4xxx</code> Super Validator &middot; <code>5xxx</code> Leasing Company.
+    Each has a Canton participant of its own. All <code>*.localhost</code> names resolve to 127.0.0.1.
   </p>
 
   <h2>The application</h2>
   <div class="grid">
-    <a class="card" href="http://app-provider.localhost:3000">
+    <a class="card" href="http://car-dealer.localhost:3000">
       <div class="name"><span class="dot"></span>App UI</div>
-      <div class="url">app-provider.localhost:3000</div>
+      <div class="url">car-dealer.localhost:3000</div>
       <div class="desc">The React frontend, served by nginx from <code>frontend/dist</code>. Rebuilt by <code>./dev.sh</code>.</div>
     </a>
-    <a class="card" href="http://app-provider.localhost:5173">
+    <a class="card" href="http://car-dealer.localhost:5173">
       <div class="name"><span class="dot"></span>Vite dev server<span class="tag">./dev.sh --vite</span></div>
-      <div class="url">app-provider.localhost:5173</div>
+      <div class="url">car-dealer.localhost:5173</div>
       <div class="desc">Same app with hot reload, proxying <code>/api</code> to the backend. Only up while Vite runs.</div>
     </a>
     <a class="card" href="http://localhost:3975/v2/version">
       <div class="name"><span class="dot"></span>Ledger JSON API<span class="tag">3xxx</span></div>
       <div class="url">localhost:3975</div>
-      <div class="desc">Canton HTTP Ledger API for our own participant &mdash; query contracts and submit commands without gRPC.</div>
+      <div class="desc">Canton HTTP Ledger API for the car dealer's participant &mdash; query contracts and submit commands without gRPC. The other two answer on <code>2975</code> and <code>5975</code>.</div>
     </a>
   </div>
 
-  <h2>App Provider &mdash; 3xxx</h2>
+  <h2>Car Dealer &mdash; 3xxx</h2>
   <div class="grid">
     <a class="card" href="http://wallet.localhost:3000">
       <div class="name"><span class="dot"></span>Wallet</div>
       <div class="url">wallet.localhost:3000</div>
-      <div class="desc">Canton Coin balance and transfers for the app-provider party.</div>
+      <div class="desc">Canton Coin balance and transfers for the car-dealer party.</div>
     </a>
     <a class="card" href="http://ans.localhost:3000">
       <div class="name"><span class="dot"></span>Name service</div>
       <div class="url">ans.localhost:3000</div>
-      <div class="desc">Register a human-readable name for the app-provider party.</div>
+      <div class="desc">Register a human-readable name for the car-dealer party.</div>
     </a>
   </div>
 
-  <h2>App User &mdash; 2xxx</h2>
+  <h2>Customer &mdash; 2xxx</h2>
   <div class="grid">
     <a class="card" href="http://wallet.localhost:2000">
       <div class="name"><span class="dot"></span>Wallet</div>
       <div class="url">wallet.localhost:2000</div>
-      <div class="desc">The counterparty's wallet &mdash; the lessee side of a leasing flow.</div>
+      <div class="desc">The lessee's wallet &mdash; the party who takes the car on lease.</div>
     </a>
     <a class="card" href="http://ans.localhost:2000">
       <div class="name"><span class="dot"></span>Name service</div>
       <div class="url">ans.localhost:2000</div>
-      <div class="desc">Register a human-readable name for the app-user party.</div>
+      <div class="desc">Register a human-readable name for the customer party.</div>
+    </a>
+  </div>
+
+  <h2>Leasing Company &mdash; 5xxx</h2>
+  <div class="grid">
+    <a class="card" href="http://wallet.localhost:5000">
+      <div class="name"><span class="dot"></span>Wallet</div>
+      <div class="url">wallet.localhost:5000</div>
+      <div class="desc">The financier's wallet &mdash; the party who buys the car and owns it for the term.</div>
+    </a>
+    <a class="card" href="http://ans.localhost:5000">
+      <div class="name"><span class="dot"></span>Name service</div>
+      <div class="url">ans.localhost:5000</div>
+      <div class="desc">Register a human-readable name for the leasing-company party.</div>
     </a>
   </div>
 
@@ -155,7 +170,7 @@
     <a class="card" href="http://localhost:9090">
       <div class="name"><span class="dot"></span>Swagger UI</div>
       <div class="url">localhost:9090</div>
-      <div class="desc">Browsable Ledger API specs for all three participants &mdash; pick app-provider, app-user or sv from the dropdown.</div>
+      <div class="desc">Browsable Ledger API specs for every participant &mdash; pick car-dealer, customer, leasing-company or sv from the dropdown.</div>
     </a>
     <a class="card" href="http://localhost:3030">
       <div class="name"><span class="dot"></span>Grafana<span class="tag">observability</span></div>

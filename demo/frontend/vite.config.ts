@@ -8,7 +8,7 @@ function printWelcomeMessage(): Plugin {
     name: 'print-welcome-message',
     configureServer(server) {
       const print = () => server.config.logger.info(
-        `  \x1b[97mVisit \x1b[96mhttp://app-provider.localhost\x1b[1;96m:${server.config.server.port}\x1b[0m\x1b[97m to start\x1b[0m`
+        `  \x1b[97mVisit \x1b[96mhttp://car-dealer.localhost\x1b[1;96m:${server.config.server.port}\x1b[0m\x1b[97m to start\x1b[0m`
       );
       const http = server.httpServer;
       if (http && (http.listening || (http as { _handle?: unknown })._handle)) {
@@ -32,7 +32,7 @@ const setProxyCustomHeaders: NonNullable<ProxyOptions['configure']> = (proxy) =>
         proxyReq.setHeader('X-Forwarded-For', req.headers['x-forwarded-for'] || req.socket.remoteAddress || '')
         proxyReq.setHeader('X-Forwarded-Proto', 'http')
         proxyReq.setHeader('X-Forwarded-Port', 5173)
-        proxyReq.setHeader('host', 'app-provider.localhost')
+        proxyReq.setHeader('host', 'car-dealer.localhost')
     });
 }
 
@@ -48,7 +48,7 @@ export default defineConfig(({ mode }: ConfigEnv) => {
         server: {
             host: 'localhost',
             strictPort: true,
-            allowedHosts: ['app-provider.localhost'],
+            allowedHosts: ['car-dealer.localhost'],
             proxy: {
                 '/api': {
                     target: `http://localhost:${backendPort}/`,

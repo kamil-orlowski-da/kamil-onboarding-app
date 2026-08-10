@@ -386,8 +386,8 @@ else
     [[ $daml_changed     -eq 1 ]] && note "the DAR changed"         || UNCHANGED+=("daml")
 
     # Containers that are broken regardless of whether their inputs moved. A one-shot
-    # sitting at exit 0 (register-app-user-tenant) is finished, not broken, so only
-    # non-zero exits and failed health checks count.
+    # sitting at exit 0 is finished, not broken, so only non-zero exits and failed health
+    # checks count.
     BROKEN=()
     while IFS= read -r svc; do [[ -n "$svc" ]] && BROKEN+=("$svc"); done < <(
         docker ps -a --filter "label=com.docker.compose.project=$PROJECT" \
@@ -396,8 +396,9 @@ else
     )
     [[ ${#BROKEN[@]} -gt 0 ]] && note "unhealthy or crashed: ${BROKEN[*]}"
 
-    # Order matters. splice-onboarding re-uploads the DAR, and the backend has to come up
-    # against the new one; register-app-user-tenant is pulled in by restart-backend.
+    # Order matters: splice-onboarding re-uploads the DAR to all three participants, and the
+    # backend has to come up against the new one. It also resolves the party ids and tokens the
+    # backend reads at startup, so restarting the backend first would pick up the old ones.
     if [[ $daml_changed -eq 1 ]]; then
         say "Reloading the Daml model (recreating splice-onboarding re-uploads the DAR)"
         run make -C "$DEMO" restart-service SERVICE=splice-onboarding || die "could not restart splice-onboarding"
@@ -409,7 +410,7 @@ else
         # -o build-backend: the build above already ran, and restart-backend would
         # otherwise invoke Gradle a second time.
         run make -C "$DEMO" -o build-backend restart-backend || die "could not restart the backend"
-        RESTARTED+=("backend-service" "register-app-user-tenant")
+        RESTARTED+=("backend-service")
     fi
 
     if [[ $frontend_changed -eq 1 ]]; then
@@ -443,12 +444,11 @@ wait_for_stack() {
     local started=$SECONDS deadline=$((SECONDS + WAIT_SECONDS)) ticks=0 broken state running
 
     say "Waiting for the stack to come up (timeout ${WAIT_SECONDS}s)"
-    note "ready means register-app-user-tenant has exited 0: the backend answered and the tenant registered"
+    note "ready means splice-onboarding is healthy and backend-service is running: all three participants onboarded"
 
     while (( SECONDS < deadline )); do
         # A non-zero exit anywhere in the project means there is nothing left to wait for.
-        # The one-shots (splice-onboarding, register-app-user-tenant) exit 0 on success,
-        # so a non-zero code is unambiguous.
+        # The one-shots exit 0 on success, so a non-zero code is unambiguous.
         broken="$(docker ps -a --filter "label=com.docker.compose.project=$PROJECT" \
             --format '{{.Names}}  {{.Status}}' 2>/dev/null | grep -E 'Exited \([1-9][0-9]*\)')"
         if [[ -n "$broken" ]]; then
@@ -457,9 +457,13 @@ wait_for_stack() {
             return 1
         fi
 
-        state="$(docker inspect -f '{{.State.Status}}/{{.State.ExitCode}}' \
-            register-app-user-tenant 2>/dev/null)"
-        if [[ "$state" == "exited/0" ]]; then
+        # splice-onboarding turns healthy only once every participant has its DARs, its
+        # backend user and its rights, which is what the backend needs to have been given
+        # before it started. The backend itself has no health check, so "running" is as
+        # much as Docker can tell us.
+        state="$(docker inspect -f '{{.State.Health.Status}}' splice-onboarding 2>/dev/null)"
+        if [[ "$state" == "healthy" ]] &&
+           [[ "$(docker inspect -f '{{.State.Status}}' backend-service 2>/dev/null)" == "running" ]]; then
             [[ $TTY -eq 1 ]] && printf '\n'
             return 0
         fi
@@ -493,7 +497,7 @@ elif [[ $DO_WAIT -eq 1 && $DRY_RUN -eq 0 ]]; then
            note "follow it with: cd demo && make tail" ;;
     esac
 elif [[ $DRY_RUN -eq 1 ]]; then
-    note "(dry run) would wait up to ${WAIT_SECONDS}s for register-app-user-tenant to exit 0"
+    note "(dry run) would wait up to ${WAIT_SECONDS}s for splice-onboarding to turn healthy"
 fi
 
 ############################################################################
@@ -525,7 +529,7 @@ else
     printf '\n%sStack started, readiness not confirmed.%s\n' "$YELLOW" "$RESET"
 fi
 
-printf '\n  App UI   http://app-provider.localhost:3000\n'
+printf '\n  App UI   http://car-dealer.localhost:3000\n'
 printf '  All UIs  %s\n' "$PAGE"
 printf '\n  Logs: cd demo && make tail        Stop: ./dev.sh --stop\n'
 
@@ -552,6 +556,6 @@ if [[ $VITE -eq 1 ]]; then
     # Hot reload against the running backend. nginx keeps serving the built bundle on
     # :3000; Vite serves :5173 and proxies /api to the backend on the host.
     say "Starting the Vite dev server -- Ctrl-C stops it, the stack keeps running"
-    note "http://app-provider.localhost:5173"
+    note "http://car-dealer.localhost:5173"
     run make -C "$DEMO" vite-dev
 fi

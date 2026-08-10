@@ -5,12 +5,16 @@
 x-vars:
   log_warning_if_party_hint_undefined: ${PARTY_HINT:?PARTY_HINT is required of format <company>-<role>-<number>}
 
-  app-provider-auth-env: &app-provider-auth-env
-    path: ${APP_PROVIDER_AUTH_ENV}
+  car-dealer-auth-env: &car-dealer-auth-env
+    path: ${CAR_DEALER_AUTH_ENV}
     required: false
 
-  app-user-auth-env: &app-user-auth-env
-    path: ${APP_USER_AUTH_ENV}
+  customer-auth-env: &customer-auth-env
+    path: ${CUSTOMER_AUTH_ENV}
+    required: false
+
+  leasing-company-auth-env: &leasing-company-auth-env
+    path: ${LEASING_COMPANY_AUTH_ENV}
     required: false
 
   sv-auth-env: &sv-auth-env
@@ -54,8 +58,9 @@ services:
       - -c
       - max_connections=1000
     profiles:
-      - app-provider
-      - app-user
+      - car-dealer
+      - customer
+      - leasing-company
       - sv
 
   nginx:
@@ -65,45 +70,53 @@ services:
       - ${LOCALNET_ENV_DIR}/common.env
     volumes:
       - ${LOCALNET_DIR}/conf/nginx/nginx.conf:/etc/nginx/nginx.conf
-      - ${LOCALNET_DIR}/conf/nginx/app-provider.conf:/etc/nginx/templates/app-provider.c${APP_PROVIDER_PROFILE}f.template
-      - ${LOCALNET_DIR}/conf/nginx/app-user.conf:/etc/nginx/templates/app-user.c${APP_USER_PROFILE}f.template
+      - ${LOCALNET_DIR}/conf/nginx/car-dealer.conf:/etc/nginx/templates/car-dealer.c${CAR_DEALER_PROFILE}f.template
+      - ${LOCALNET_DIR}/conf/nginx/customer.conf:/etc/nginx/templates/customer.c${CUSTOMER_PROFILE}f.template
+      - ${LOCALNET_DIR}/conf/nginx/leasing-company.conf:/etc/nginx/templates/leasing-company.c${LEASING_COMPANY_PROFILE}f.template
       - ${LOCALNET_DIR}/conf/nginx/sv.conf:/etc/nginx/templates/sv.c${SV_PROFILE}f.template
       - ${LOCALNET_DIR}/conf/nginx/swagger-ui:/etc/nginx/includes
     ports:
       - "${HOST_BIND_IP:-127.0.0.1}:${SV_UI_PORT}:${SV_UI_PORT}"
-      - "${HOST_BIND_IP:-127.0.0.1}:${APP_PROVIDER_UI_PORT}:${APP_PROVIDER_UI_PORT}"
-      - "${HOST_BIND_IP:-127.0.0.1}:${APP_USER_UI_PORT}:${APP_USER_UI_PORT}"
+      - "${HOST_BIND_IP:-127.0.0.1}:${CAR_DEALER_UI_PORT}:${CAR_DEALER_UI_PORT}"
+      - "${HOST_BIND_IP:-127.0.0.1}:${CUSTOMER_UI_PORT}:${CUSTOMER_UI_PORT}"
+      - "${HOST_BIND_IP:-127.0.0.1}:${LEASING_COMPANY_UI_PORT}:${LEASING_COMPANY_UI_PORT}"
     depends_on:
       wallet-web-ui-sv:
         condition: service_healthy
         required: false
-      wallet-web-ui-app-provider:
+      wallet-web-ui-car-dealer:
         condition: service_healthy
         required: false
-      wallet-web-ui-app-user:
+      wallet-web-ui-customer:
+        condition: service_healthy
+        required: false
+      wallet-web-ui-leasing-company:
         condition: service_healthy
         required: false
       splice:
         condition: service_healthy
     restart: always
     profiles:
-      - app-provider
-      - app-user
+      - car-dealer
+      - customer
+      - leasing-company
       - sv
 
   canton:
     image: "${IMAGE_REPO}canton:${IMAGE_TAG}"
     env_file:
       - ${LOCALNET_ENV_DIR}/common.env
-      - *app-provider-auth-env
-      - *app-user-auth-env
+      - *car-dealer-auth-env
+      - *customer-auth-env
+      - *leasing-company-auth-env
       - *sv-auth-env
     container_name: canton
     volumes:
       - ${LOCALNET_DIR}/docker/canton/health-check.sh:/app/health-check.sh
       - ${LOCALNET_DIR}/conf/canton/app.conf:/app/app.conf
-      - ${LOCALNET_DIR}/conf/canton/app-provider:/app/app-provider/${APP_PROVIDER_PROFILE}
-      - ${LOCALNET_DIR}/conf/canton/app-user:/app/app-user/${APP_USER_PROFILE}
+      - ${LOCALNET_DIR}/conf/canton/car-dealer:/app/car-dealer/${CAR_DEALER_PROFILE}
+      - ${LOCALNET_DIR}/conf/canton/customer:/app/customer/${CUSTOMER_PROFILE}
+      - ${LOCALNET_DIR}/conf/canton/leasing-company:/app/leasing-company/${LEASING_COMPANY_PROFILE}
       - ${LOCALNET_DIR}/conf/canton/sv:/app/sv/${SV_PROFILE}
     ports:
       - "${TEST_PORT-4$PARTICIPANT_LEDGER_API_PORT_SUFFIX:}4${PARTICIPANT_LEDGER_API_PORT_SUFFIX}"
@@ -115,6 +128,9 @@ services:
       - "${TEST_PORT-2$PARTICIPANT_LEDGER_API_PORT_SUFFIX:}2${PARTICIPANT_LEDGER_API_PORT_SUFFIX}"
       - "${TEST_PORT-2$PARTICIPANT_ADMIN_API_PORT_SUFFIX:}2${PARTICIPANT_ADMIN_API_PORT_SUFFIX}"
       - "${TEST_PORT-2$PARTICIPANT_JSON_API_PORT_SUFFIX:}2${PARTICIPANT_JSON_API_PORT_SUFFIX}"
+      - "${TEST_PORT-5$PARTICIPANT_LEDGER_API_PORT_SUFFIX:}5${PARTICIPANT_LEDGER_API_PORT_SUFFIX}"
+      - "${TEST_PORT-5$PARTICIPANT_ADMIN_API_PORT_SUFFIX:}5${PARTICIPANT_ADMIN_API_PORT_SUFFIX}"
+      - "${TEST_PORT-5$PARTICIPANT_JSON_API_PORT_SUFFIX:}5${PARTICIPANT_JSON_API_PORT_SUFFIX}"
     healthcheck:
       test: ["CMD", "bash", "/app/health-check.sh"]
       interval: 20s
@@ -127,8 +143,9 @@ services:
         condition: service_healthy
     restart: always
     profiles:
-      - app-provider
-      - app-user
+      - car-dealer
+      - customer
+      - leasing-company
       - sv
 
   splice:
@@ -137,14 +154,16 @@ services:
     env_file:
       - ${LOCALNET_ENV_DIR}/common.env
       - ${LOCALNET_ENV_DIR}/splice.env
-      - *app-provider-auth-env
-      - *app-user-auth-env
+      - *car-dealer-auth-env
+      - *customer-auth-env
+      - *leasing-company-auth-env
       - *sv-auth-env
     volumes:
       - ${LOCALNET_DIR}/docker/splice/health-check.sh:/app/health-check.sh
       - ${LOCALNET_DIR}/conf/splice/app.conf:/app/app.conf
-      - ${LOCALNET_DIR}/conf/splice/app-provider:/app/app-provider/${APP_PROVIDER_PROFILE}
-      - ${LOCALNET_DIR}/conf/splice/app-user:/app/app-user/${APP_USER_PROFILE}
+      - ${LOCALNET_DIR}/conf/splice/car-dealer:/app/car-dealer/${CAR_DEALER_PROFILE}
+      - ${LOCALNET_DIR}/conf/splice/customer:/app/customer/${CUSTOMER_PROFILE}
+      - ${LOCALNET_DIR}/conf/splice/leasing-company:/app/leasing-company/${LEASING_COMPANY_PROFILE}
       - ${LOCALNET_DIR}/conf/splice/sv:/app/sv/${SV_PROFILE}
       - domain-upgrade-dump:/domain-upgrade-dump
     healthcheck:
@@ -158,13 +177,15 @@ services:
       - "${TEST_PORT-4$VALIDATOR_ADMIN_API_PORT_SUFFIX:}4${VALIDATOR_ADMIN_API_PORT_SUFFIX}"
       - "${TEST_PORT-3$VALIDATOR_ADMIN_API_PORT_SUFFIX:}3${VALIDATOR_ADMIN_API_PORT_SUFFIX}"
       - "${TEST_PORT-2$VALIDATOR_ADMIN_API_PORT_SUFFIX:}2${VALIDATOR_ADMIN_API_PORT_SUFFIX}"
+      - "${TEST_PORT-5$VALIDATOR_ADMIN_API_PORT_SUFFIX:}5${VALIDATOR_ADMIN_API_PORT_SUFFIX}"
     depends_on:
       canton:
         condition: service_healthy
     restart: always
     profiles:
-      - app-provider
-      - app-user
+      - car-dealer
+      - customer
+      - leasing-company
       - sv
 
   console:
@@ -174,13 +195,15 @@ services:
         BASE_IMAGE: ${IMAGE_REPO}canton:${IMAGE_TAG}
     env_file:
       - ${LOCALNET_ENV_DIR}/common.env
-      - *app-provider-auth-env
-      - *app-user-auth-env
+      - *car-dealer-auth-env
+      - *customer-auth-env
+      - *leasing-company-auth-env
       - *sv-auth-env
     volumes:
       - ${LOCALNET_DIR}/conf/console/app.conf:/app/app.conf
-      - ${LOCALNET_DIR}/conf/console/app-provider:/app/app-provider/${APP_PROVIDER_PROFILE}
-      - ${LOCALNET_DIR}/conf/console/app-user:/app/app-user/${APP_USER_PROFILE}
+      - ${LOCALNET_DIR}/conf/console/car-dealer:/app/car-dealer/${CAR_DEALER_PROFILE}
+      - ${LOCALNET_DIR}/conf/console/customer:/app/customer/${CUSTOMER_PROFILE}
+      - ${LOCALNET_DIR}/conf/console/leasing-company:/app/leasing-company/${LEASING_COMPANY_PROFILE}
       - ${LOCALNET_DIR}/conf/console/sv:/app/sv/${SV_PROFILE}
       - ${LOCALNET_DIR}/docker/console/entrypoint.sh:/app/entrypoint.sh
     entrypoint: /app/entrypoint.sh
@@ -193,8 +216,9 @@ services:
     image: swaggerapi/swagger-ui
     container_name: swagger-ui
     environment:
-      URLS: '[{"url": "http://canton.localhost:${APP_PROVIDER_UI_PORT}/docs/openapi", "name": "app-provider"},
-              {"url": "http://canton.localhost:${APP_USER_UI_PORT}/docs/openapi", "name": "app-user"},
+      URLS: '[{"url": "http://canton.localhost:${CAR_DEALER_UI_PORT}/docs/openapi", "name": "car-dealer"},
+              {"url": "http://canton.localhost:${CUSTOMER_UI_PORT}/docs/openapi", "name": "customer"},
+              {"url": "http://canton.localhost:${LEASING_COMPANY_UI_PORT}/docs/openapi", "name": "leasing-company"},
               {"url": "http://canton.localhost:${SV_UI_PORT}/docs/openapi", "name": "sv"}]'
     ports:
       - "${SWAGGER_UI_PORT}:8080"
@@ -204,48 +228,71 @@ services:
   ###############################################################################################################
   ### Application User
   ###############################################################################################################
-  wallet-web-ui-app-user:
+  wallet-web-ui-customer:
     image: "${IMAGE_REPO}wallet-web-ui:${IMAGE_TAG}"
-    container_name: wallet-web-ui-app-user
+    container_name: wallet-web-ui-customer
     env_file:
       - ${LOCALNET_ENV_DIR}/common.env
-      - *app-user-auth-env
+      - *customer-auth-env
     profiles:
-      - app-user
+      - customer
 
-  ans-web-ui-app-user:
+  ans-web-ui-customer:
     image: "${IMAGE_REPO}ans-web-ui:${IMAGE_TAG}"
-    container_name: ans-web-ui-app-user
+    container_name: ans-web-ui-customer
     env_file:
       - ${LOCALNET_ENV_DIR}/common.env
-      - *app-user-auth-env
+      - *customer-auth-env
     environment:
-      - SPLICE_APP_WALLET_REDIRECT=http://wallet.localhost:${APP_USER_UI_PORT}
+      - SPLICE_APP_WALLET_REDIRECT=http://wallet.localhost:${CUSTOMER_UI_PORT}
     profiles:
-      - app-user
+      - customer
 
   ###############################################################################################################
   ### Application Provider
   ###############################################################################################################
-  wallet-web-ui-app-provider:
+  wallet-web-ui-car-dealer:
     image: "${IMAGE_REPO}wallet-web-ui:${IMAGE_TAG}"
-    container_name: wallet-web-ui-app-provider
+    container_name: wallet-web-ui-car-dealer
     env_file:
       - ${LOCALNET_ENV_DIR}/common.env
-      - *app-provider-auth-env
+      - *car-dealer-auth-env
     profiles:
-      - app-provider
+      - car-dealer
 
-  ans-web-ui-app-provider:
+  ans-web-ui-car-dealer:
     image: "${IMAGE_REPO}ans-web-ui:${IMAGE_TAG}"
-    container_name: ans-web-ui-app-provider
+    container_name: ans-web-ui-car-dealer
     env_file:
       - ${LOCALNET_ENV_DIR}/common.env
-      - *app-provider-auth-env
+      - *car-dealer-auth-env
     environment:
-      - SPLICE_APP_WALLET_REDIRECT=http://wallet.localhost:${APP_PROVIDER_UI_PORT}
+      - SPLICE_APP_WALLET_REDIRECT=http://wallet.localhost:${CAR_DEALER_UI_PORT}
     profiles:
-      - app-provider
+      - car-dealer
+
+  ###############################################################################################################
+  ### Leasing Company
+  ###############################################################################################################
+  wallet-web-ui-leasing-company:
+    image: "${IMAGE_REPO}wallet-web-ui:${IMAGE_TAG}"
+    container_name: wallet-web-ui-leasing-company
+    env_file:
+      - ${LOCALNET_ENV_DIR}/common.env
+      - *leasing-company-auth-env
+    profiles:
+      - leasing-company
+
+  ans-web-ui-leasing-company:
+    image: "${IMAGE_REPO}ans-web-ui:${IMAGE_TAG}"
+    container_name: ans-web-ui-leasing-company
+    env_file:
+      - ${LOCALNET_ENV_DIR}/common.env
+      - *leasing-company-auth-env
+    environment:
+      - SPLICE_APP_WALLET_REDIRECT=http://wallet.localhost:${LEASING_COMPANY_UI_PORT}
+    profiles:
+      - leasing-company
 
   ###############################################################################################################
   ### SUPER VALIDATOR

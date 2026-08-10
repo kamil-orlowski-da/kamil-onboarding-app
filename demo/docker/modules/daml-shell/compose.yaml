@@ -16,7 +16,7 @@ services:
       DAML_SHELL_POSTGRES_HOST: "${DB_SERVER}"
       DAML_SHELL_POSTGRES_USERNAME: "${DB_USER}"
       DAML_SHELL_POSTGRES_PASSWORD: "${DB_PASSWORD}"
-      DAML_SHELL_POSTGRES_DATABASE: "${SHELL_DB:-pqs-app-provider}"
+      DAML_SHELL_POSTGRES_DATABASE: "${SHELL_DB:-pqs-car-dealer}"
     networks:
       - ${DOCKER_NETWORK}
     command: --connect

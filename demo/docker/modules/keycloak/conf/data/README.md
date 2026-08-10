@@ -1,15 +1,15 @@
 # Keycloak export
 Keycloak imports configuration from `docker/oauth/data/*.json` files on startup. Those file were exported from Keycloak that had been configured in Keycloak Administration Console as described below using 
 ```sh
-/opt/keycloak/bin/kc.sh export --dir=/tmp/export --realm AppProvider
-/opt/keycloak/bin/kc.sh export --dir=/tmp/export --realm AppUser
+/opt/keycloak/bin/kc.sh export --dir=/tmp/export --realm CarDealer
+/opt/keycloak/bin/kc.sh export --dir=/tmp/export --realm Customer
 ```
 
 ## Setup via Keycloak Administration Console
 In http://keycloak.localhost:8082/admin/master/console/#/master admin/admin setup
 - two realms
-  - AppProvider
-  - AppUser
+  - CarDealer
+  - Customer
 
 For each realm create a `client scope` >
   - Type: Default
@@ -19,48 +19,48 @@ with a `mapper` by configuration `Audience` >
   - Included Custom Audience: https://canton.network.global
 
 For each realm create clients:
-  - AppProvider:
-    - app-provider-backend-oidc:
+  - CarDealer:
+    - car-dealer-backend-oidc:
       - Client authentication: off
       - Authentication flow: Standard Flow
-      - Valid redirect URIs: http://app-provider.localhost:3000/*
+      - Valid redirect URIs: http://car-dealer.localhost:3000/*
       - Valid post logout redirect URIs: +
       - Web origins: * 
-    - app-provider-unsafe:
+    - car-dealer-unsafe:
       - Client authentication: off
       - Authentication flow: Direct access grant  
-    - app-provider-validator:
+    - car-dealer-validator:
       - Client authentication: on
       - Authentication flow: Service accounts roles
-    - app-provider-backend:
+    - car-dealer-backend:
         - Client authentication: on
         - Authentication flow: Service accounts roles
-    - app-provider-pqs:
+    - car-dealer-pqs:
         - Client authentication: on
         - Authentication flow: Service accounts roles
-  - AppUser:
-      - app-user-wallet:
+  - Customer:
+      - customer-wallet:
           - Client authentication: off
           - Authentication flow: Standard Flow
           - Valid redirect URIs: http://wallet.localhost:2000
           - Valid post logout redirect URIs: +
           - Web origins: *
-      - app-provider-backend-oidc:
+      - car-dealer-backend-oidc:
           - Client authentication: off
           - Authentication flow: Standard Flow
-          - Valid redirect URIs: http://app-provider.localhost:3000/*
+          - Valid redirect URIs: http://car-dealer.localhost:3000/*
           - Valid post logout redirect URIs: +
           - Web origins: *
-      - app-user-unsafe:
+      - customer-unsafe:
           - Client authentication: off
           - Authentication flow: Direct access grant
-      - app-user-validator:
+      - customer-validator:
           - Client authentication: on
           - Authentication flow: Service accounts roles 
 
 For each realm create users:    
-  - app-provider
-  - app-user
+  - car-dealer
+  - customer
 
 ### NOTE: if you make changes to keycloak configuration don't forget to change also .env file in the root directory of the project
 

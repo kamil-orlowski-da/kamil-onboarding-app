@@ -83,7 +83,7 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
       // CAUTION: Not intended for use in production environments.
       // In the test profile party ID resolution is derived from the JWT token's party_id claim,
       // overriding the tenant registration's party ID.
-      // This feature is designed for testing purposes to generate a unique AppUser party for each
+      // This feature is designed for testing purposes to generate a unique Customer party for each
       // test run and ensure isolation.
       authorities.add(new PartyAuthority(testPartyId.toString()));
     } else {

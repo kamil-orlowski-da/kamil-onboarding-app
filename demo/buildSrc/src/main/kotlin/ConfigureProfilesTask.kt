@@ -72,7 +72,7 @@ open class ConfigureProfilesTask : DefaultTask() {
                             CAUTION: Not intended for use in production environments.
                             Activates the test profile in the backend service.
                             When enabled, party ID resolution is derived from the JWT token's party_id claim, overriding the tenant registration's party ID.
-                            This feature is designed for testing purposes to generate a unique AppUser party for each test run and ensure isolation.                            
+                            This feature is designed for testing purposes to generate a unique Customer party for each test run and ensure isolation.                            
                             """.trimIndent()
                         )
                 }

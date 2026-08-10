@@ -3,7 +3,7 @@
 package com.digitalasset.demo.service;
 
 import com.digitalasset.demo.api.UserApi;
-import com.digitalasset.demo.registry.PartyRegistry;
+import com.digitalasset.demo.config.LeasingParties;
 import com.digitalasset.demo.repository.TenantPropertiesRepository;
 import com.digitalasset.demo.repository.TenantPropertiesRepository.TenantProperties;
 import com.digitalasset.demo.security.AuthenticatedUserProvider;
@@ -22,16 +22,16 @@ import org.springframework.web.bind.annotation.RequestMapping;
 public class UserApiImpl implements UserApi {
   private final TenantPropertiesRepository tenantPropertiesRepository;
   private final AuthenticatedUserProvider authenticatedUserProvider;
-  private final PartyRegistry partyRegistry;
+  private final LeasingParties parties;
 
   @Autowired
   public UserApiImpl(
       TenantPropertiesRepository tenantPropertiesRepository,
       AuthenticatedUserProvider authenticatedUserProvider,
-      PartyRegistry partyRegistry) {
+      LeasingParties parties) {
     this.tenantPropertiesRepository = tenantPropertiesRepository;
     this.authenticatedUserProvider = authenticatedUserProvider;
-    this.partyRegistry = partyRegistry;
+    this.parties = parties;
   }
 
   @Override
@@ -57,12 +57,11 @@ public class UserApiImpl implements UserApi {
                                   user.roles(),
                                   user.isAdmin(),
                                   walletUrl);
-                          // Which part this party plays in the leasing workflow, if anyone has
-                          // registered it. Left null when nobody has: authentication and
-                          // registration are separate, so being logged in says nothing about
-                          // having a leasing role. A display hint only — every endpoint
+                          // Which part this party plays in the leasing workflow. Left null for
+                          // a party that is none of the three: being logged in says nothing
+                          // about having a leasing role. A display hint only — every endpoint
                           // re-checks regardless of what the frontend rendered.
-                          partyRegistry.roleOf(user.partyId()).ifPresent(out::setLeasingRole);
+                          parties.roleOf(user.partyId()).ifPresent(out::setLeasingRole);
                           // Return the AuthenticatedUser in the response
                           return ResponseEntity.ok(out);
                         })

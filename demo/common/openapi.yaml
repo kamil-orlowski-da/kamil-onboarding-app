@@ -61,29 +61,25 @@ paths:
 
   # --- Parties ----------------------------------------------------------------
   #
-  # The registry of who plays which part in the vehicle leasing workflow: a car dealer
-  # supplies the vehicle, a leasing company finances it, a customer leases it. Held in
-  # memory by the backend and lost on restart — identity is not domain state, and on a
-  # real deployment these entries come from an identity provider instead.
+  # Who is in this deal: a car dealer supplies the vehicle, a leasing company finances
+  # it, a customer leases it. Exactly one of each, and each hosted on its own Canton
+  # participant, so this is deployment configuration rather than domain state — there is
+  # nothing to create, and the list is the same on every read.
   #
-  # Two departures from the rest of this API, both forced by the fact that nobody can
-  # be authenticated before anybody exists:
-  #
-  #   * Unauthenticated. Registering a party is really an administrative act, so
-  #     "anyone may register one" is a property of the demo, not a pattern to carry
-  #     forward. Enforced outside this document, in the security filter chains
-  #     (`OAuth2Config` and `SharedSecretConfig`) — this API states authentication
-  #     nowhere, so the spec alone will not tell you.
-  #   * Reads are not scoped to the acting party. Every role in one list, because a
-  #     screen has to show who exists before you have picked anyone.
+  # Unauthenticated, unlike everything below it, and the reason is worth keeping: the
+  # login screen's counterpart is a list of who you could log in as, which has to be
+  # readable before anyone has logged in. It discloses nothing a party id does not
+  # already disclose. Enforced outside this document, in the security filter chains
+  # (`OAuth2Config` and `SharedSecretConfig`) — this API states authentication nowhere,
+  # so the spec alone will not tell you.
 
   /actors:
     get:
       tags: [Parties]
-      summary: Every party in the registry, whatever its role
+      summary: The three organisations in the leasing workflow
       description: >
-        The only registry read — the role types carry no field this one omits, so a
-        per-role list would add nothing.
+        Every party this deployment knows, whatever its role. An organisation whose
+        stack is not running is absent rather than listed as unreachable.
       operationId: listActors
       responses:
         '200':
@@ -94,81 +90,6 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Actor'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /car-dealers:
-    post:
-      tags: [Parties]
-      summary: Register a car dealer
-      operationId: createCarDealer
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateCarDealerRequest'
-      responses:
-        '201':
-          description: The dealer is registered
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CarDealer'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /leasing-companies:
-    post:
-      tags: [Parties]
-      summary: Register a leasing company
-      operationId: createLeasingCompany
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateLeasingCompanyRequest'
-      responses:
-        '201':
-          description: The leasing company is registered
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/LeasingCompany'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /customers:
-    post:
-      tags: [Parties]
-      summary: Register a customer
-      operationId: createCustomer
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateCustomerRequest'
-      responses:
-        '201':
-          description: The customer is registered
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Customer'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '409':
-          $ref: '#/components/responses/Conflict'
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -211,7 +132,7 @@ paths:
                   partyId: "party-abc"
                   walletUrl: "http://wallet.localhost:2000/"
                   clientId: "client-xyz"
-                  issuerUrl: "http://keycloak.localhost:8082/realms/AppProvider"
+                  issuerUrl: "http://keycloak.localhost:8082/realms/CarDealer"
                   internal: false
               sharedSecret:
                 value:
@@ -392,10 +313,10 @@ components:
           type: boolean
         walletUrl:
           type: string
-        # Which part this party plays in the leasing workflow, if it has been
-        # registered in the party registry. Optional because authentication and
-        # registration are separate: you can log in as a party nobody has given a
-        # leasing role to. A display hint only — the backend re-checks on every request
+        # Which part this party plays in the leasing workflow, taken from the
+        # deployment's configured cast. Optional because a session's party need not be
+        # one of them: an oauth2 tenant registered at runtime is authenticated but has
+        # no leasing role. A display hint only — the backend re-checks on every request
         # regardless of what the frontend chose to render. Distinct from `roles` above,
         # which are authentication roles.
         #
@@ -422,8 +343,8 @@ components:
       type: string
       description: >
         Which of the three parties in the leasing workflow this is; exactly one per
-        party, fixed at registration. It says what a party is, not what it may do to
-        any particular record — that depends on the record's own state.
+        party, fixed by where it is deployed. It says what a party is, not what it may
+        do to any particular record — that depends on the record's own state.
       enum:
         - CarDealer
         - LeasingCompany
@@ -431,144 +352,24 @@ components:
 
     Actor:
       type: object
-      description: A party in the registry, reduced to what a party-picker needs.
+      description: One of the three organisations, reduced to what a party-picker needs.
       required:
         - party
         - role
         - name
-        - createdAt
       properties:
         party:
           type: string
           description: >
-            Identifies the party. Opaque — derived from the name at registration, and
-            never parsed or constructed by a client, which gets it from a read or a
-            write and hands it back.
-          example: CarDealer::acme-motors
+            Identifies the party on the ledger. Opaque — allocated by the
+            organisation's own validator, and never parsed or constructed by a client,
+            which gets it from a read and hands it back.
+          example: car_dealer_quickstart-leasing-1::1220a1b2
         role:
           $ref: '#/components/schemas/Role'
         name:
           type: string
-          example: Acme Motors
-        createdAt:
-          type: string
-          format: date-time
-
-    # The three roles carry no fields of their own — a party is a name, a role and an
-    # id, with no contact or registration details. Each is `Actor` with `role` pinned
-    # to one value, kept separate because the endpoints are.
-
-    CarDealer:
-      type: object
-      description: Supplies the vehicle and holds it physically until delivery.
-      required:
-        - party
-        - role
-        - name
-        - createdAt
-      properties:
-        party:
-          type: string
-          example: CarDealer::acme-motors
-        role:
-          $ref: '#/components/schemas/Role'
-        name:
-          type: string
-          example: Acme Motors
-        createdAt:
-          type: string
-          format: date-time
-
-    LeasingCompany:
-      type: object
-      description: Finances the vehicle, owns it for the term, administers the lease.
-      required:
-        - party
-        - role
-        - name
-        - createdAt
-      properties:
-        party:
-          type: string
-          example: LeasingCompany::northern-leasing-ag
-        role:
-          $ref: '#/components/schemas/Role'
-        name:
-          type: string
-          example: Northern Leasing AG
-        createdAt:
-          type: string
-          format: date-time
-
-    Customer:
-      type: object
-      description: Leases the vehicle, drives it, may buy it out at the end.
-      required:
-        - party
-        - role
-        - name
-        - createdAt
-      properties:
-        party:
-          type: string
-          example: Customer::jamie-fletcher
-        role:
-          $ref: '#/components/schemas/Role'
-        name:
-          type: string
-          example: Jamie Fletcher
-        createdAt:
-          type: string
-          format: date-time
-
-    # `name` is not merely a label: with no `party` given, the registry slugs it into the
-    # party id, which is why the same name twice in one role is a 409 rather than a second
-    # entry.
-    #
-    # `party` is how a leasing role gets attached to a party that actually exists on the
-    # ledger. Omit it and you get a made-up id — enough to populate a screen, and it works
-    # from curl before anyone has logged in, but it belongs to nobody, so nothing can
-    # recognise you as that party later. Pass the party id you are logged in as and
-    # `/user` reports the `leasingRole` from then on.
-
-    CreateCarDealerRequest:
-      type: object
-      required:
-        - name
-      properties:
-        name:
-          type: string
-          example: Acme Motors
-        party:
-          type: string
-          description: >
-            An existing party id to attach this role to. Defaults to one derived from the
-            name, which no ledger party will match.
-          example: app_provider_demo-e-1::1220a1b2
-
-    CreateLeasingCompanyRequest:
-      type: object
-      required:
-        - name
-      properties:
-        name:
-          type: string
-          example: Northern Leasing AG
-        party:
-          type: string
-          description: See CreateCarDealerRequest.party.
-
-    CreateCustomerRequest:
-      type: object
-      required:
-        - name
-      properties:
-        name:
-          type: string
-          example: Jamie Fletcher
-        party:
-          type: string
-          description: See CreateCarDealerRequest.party.
+          example: Car Dealer
 
     FeatureFlags:
       type: object

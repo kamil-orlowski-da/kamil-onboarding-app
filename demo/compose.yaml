@@ -6,8 +6,10 @@ services:
     image: "eclipse-temurin:${JAVA_VERSION}"
     container_name: backend-service
     labels:
-      - "description=Backend service supporting the Vehicle Leasing workflow.
-       Note: The APP_PROVIDER_PARTY environment variable is dynamically resolved at runtime before the main process is initiated."
+      - "description=Backend service supporting the Vehicle Leasing workflow. One process holding
+       one ledger connection and one PQS database per participant; which of them a request uses is
+       decided by the party you are logged in as. The *_PARTY and *_BACKEND_USER_TOKEN environment
+       variables are dynamically resolved at runtime before the main process is initiated."
     working_dir: /app
     env_file:
       - ./docker/backend-service/env/app.env
@@ -21,26 +23,10 @@ services:
     ports:
       - "${BACKEND_PORT}:${BACKEND_PORT}"
     depends_on:
-      pqs-app-provider:
+      pqs-car-dealer:
         condition: service_started
       splice-onboarding:
         condition: service_healthy
-
-  register-app-user-tenant:
-    extends:
-        file: ${MODULES_DIR}/splice-onboarding/compose.yaml
-        service: splice-onboarding
-    container_name: register-app-user-tenant
-    volumes:
-      - ./docker/register-app-user-tenant/${AUTH_MODE}.sh:/app/scripts/on/register-app-user-tenant.sh
-    env_file:
-      - ./docker/register-app-user-tenant/env/${AUTH_MODE}.env
-    environment:
-      - BACKEND_PORT=${BACKEND_PORT}
-    entrypoint: [ "/entrypoint.sh", "--exit-on-finish" ]
-    depends_on:
-      backend-service:
-        condition: service_started
 
   nginx:
     volumes:

@@ -2,38 +2,46 @@
 # SPDX-License-Identifier: Apache-2.0
 ---
 x-vars:
-  app-provider-pqs-env: &app-provider-pqs-env
-    path: ${MODULES_DIR}/pqs/env/app-provider/${PQS_APP_PROVIDER_PROFILE}/${AUTH_MODE}.env
+  car-dealer-pqs-env: &car-dealer-pqs-env
+    path: ${MODULES_DIR}/pqs/env/car-dealer/${PQS_CAR_DEALER_PROFILE}/${AUTH_MODE}.env
     required: false
 
-  app-user-pqs-env: &app-user-pqs-env
-    path: ${MODULES_DIR}/pqs/env/app-user/${PQS_APP_USER_PROFILE}/${AUTH_MODE}.env
+  customer-pqs-env: &customer-pqs-env
+    path: ${MODULES_DIR}/pqs/env/customer/${PQS_CUSTOMER_PROFILE}/${AUTH_MODE}.env
+    required: false
+
+  leasing-company-pqs-env: &leasing-company-pqs-env
+    path: ${MODULES_DIR}/pqs/env/leasing-company/${PQS_LEASING_COMPANY_PROFILE}/${AUTH_MODE}.env
     required: false
 
   sv-pqs-env: &sv-pqs-env
     path: ${MODULES_DIR}/pqs/env/sv/${PQS_SV_PROFILE}.env
     required: false
 
-  app-provider-pqs-onboarding-env: &app-provider-pqs-onboarding-env
-    path: ${MODULES_DIR}/pqs/onboarding/app-provider/${PQS_APP_PROVIDER_PROFILE}/${AUTH_MODE}.env
+  car-dealer-pqs-onboarding-env: &car-dealer-pqs-onboarding-env
+    path: ${MODULES_DIR}/pqs/onboarding/car-dealer/${PQS_CAR_DEALER_PROFILE}/${AUTH_MODE}.env
     required: false
 
-  app-user-pqs-onboarding-env: &app-user-pqs-onboarding-env
-    path: ${MODULES_DIR}/pqs/onboarding/app-user/${PQS_APP_USER_PROFILE}/${AUTH_MODE}.env
+  customer-pqs-onboarding-env: &customer-pqs-onboarding-env
+    path: ${MODULES_DIR}/pqs/onboarding/customer/${PQS_CUSTOMER_PROFILE}/${AUTH_MODE}.env
+    required: false
+
+  leasing-company-pqs-onboarding-env: &leasing-company-pqs-onboarding-env
+    path: ${MODULES_DIR}/pqs/onboarding/leasing-company/${PQS_LEASING_COMPANY_PROFILE}/${AUTH_MODE}.env
     required: false
 
 volumes:
   onboarding:
 
 services:
-  pqs-app-provider:
+  pqs-car-dealer:
     image: ${SCRIBE_IMAGE}:${SCRIBE_VERSION}
-    container_name: pqs-app-provider
+    container_name: pqs-car-dealer
     env_file:
       - ${LOCALNET_ENV_DIR}/common.env
       - ${MODULES_DIR}/pqs/env/pqs.env
-      - *app-provider-pqs-onboarding-env
-      - *app-provider-pqs-env
+      - *car-dealer-pqs-onboarding-env
+      - *car-dealer-pqs-env
     volumes:
       - onboarding:/onboarding
     command:
@@ -47,16 +55,16 @@ services:
         condition: service_healthy
     restart: on-failure:100
     profiles:
-      - pqs-app-provider
+      - pqs-car-dealer
 
-  pqs-app-user:
+  pqs-customer:
     image: ${SCRIBE_IMAGE}:${SCRIBE_VERSION}
-    container_name: pqs-app-user
+    container_name: pqs-customer
     env_file:
       - ${LOCALNET_ENV_DIR}/common.env
       - ${MODULES_DIR}/pqs/env/pqs.env
-      - *app-user-pqs-onboarding-env
-      - *app-user-pqs-env
+      - *customer-pqs-onboarding-env
+      - *customer-pqs-env
     volumes:
       - onboarding:/onboarding
     command:
@@ -70,7 +78,30 @@ services:
         condition: service_healthy
     restart: on-failure:100
     profiles:
-      - pqs-app-user
+      - pqs-customer
+
+  pqs-leasing-company:
+    image: ${SCRIBE_IMAGE}:${SCRIBE_VERSION}
+    container_name: pqs-leasing-company
+    env_file:
+      - ${LOCALNET_ENV_DIR}/common.env
+      - ${MODULES_DIR}/pqs/env/pqs.env
+      - *leasing-company-pqs-onboarding-env
+      - *leasing-company-pqs-env
+    volumes:
+      - onboarding:/onboarding
+    command:
+      - "pipeline"
+      - "ledger"
+      - "postgres-document"
+    depends_on:
+      canton:
+        condition: service_healthy
+      splice-onboarding:
+        condition: service_healthy
+    restart: on-failure:100
+    profiles:
+      - pqs-leasing-company
 
   pqs-sv:
     image: ${SCRIBE_IMAGE}:${SCRIBE_VERSION}
@@ -97,15 +128,18 @@ services:
 
   splice-onboarding:
     env_file:
-      - *app-provider-pqs-onboarding-env
-      - *app-user-pqs-onboarding-env
+      - *car-dealer-pqs-onboarding-env
+      - *customer-pqs-onboarding-env
+      - *leasing-company-pqs-onboarding-env
     volumes:
-      - ${MODULES_DIR}/pqs/onboarding/app-provider/env.sh:/app/scripts/${PQS_APP_PROVIDER_PROFILE}/app-provider-pqs.sh
-      - ${MODULES_DIR}/pqs/onboarding/app-user/env.sh:/app/scripts/${PQS_APP_USER_PROFILE}/app-user-pqs.sh
+      - ${MODULES_DIR}/pqs/onboarding/car-dealer/env.sh:/app/scripts/${PQS_CAR_DEALER_PROFILE}/car-dealer-pqs.sh
+      - ${MODULES_DIR}/pqs/onboarding/customer/env.sh:/app/scripts/${PQS_CUSTOMER_PROFILE}/customer-pqs.sh
+      - ${MODULES_DIR}/pqs/onboarding/leasing-company/env.sh:/app/scripts/${PQS_LEASING_COMPANY_PROFILE}/leasing-company-pqs.sh
       - ${MODULES_DIR}/pqs/onboarding/sv/env.sh:/app/scripts/${PQS_SV_PROFILE}/sv-pqs.sh
 
   postgres:
     environment:
-      - CREATE_DATABASE_pqs_app_provider=pqs-app-provider
-      - CREATE_DATABASE_pqs_app_user=pqs-app-user
+      - CREATE_DATABASE_pqs_car_dealer=pqs-car-dealer
+      - CREATE_DATABASE_pqs_customer=pqs-customer
+      - CREATE_DATABASE_pqs_leasing_company=pqs-leasing-company
       - CREATE_DATABASE_pqs_sv=pqs-sv

@@ -1,5 +1,5 @@
 import {test as base, type Page, type Locator} from '@playwright/test';
-import AppUserSetup from '../utils/appUserSetup';
+import CustomerSetup from '../utils/appUserSetup';
 import QS from '../pages/qs.page';
 import {PROVIDER_STORAGE} from '../tests/global';
 import {Keycloak} from '../utils/keycloak';
@@ -7,7 +7,7 @@ import {Keycloak} from '../utils/keycloak';
 type Fixtures = {
   keycloak: Keycloak
   tagProvider: TagProvider;
-  appUserSetup: AppUserSetup;
+  appUserSetup: CustomerSetup;
   provider: QS;
   user: QS;
 };
@@ -25,11 +25,11 @@ export const test = base.extend<Fixtures>({
     await use(tag);
   },
   appUserSetup: async ({request, keycloak, tagProvider}, use) => {
-    // Create an AppUser test instance with a unique test tag
+    // Create an Customer test instance with a unique test tag
     // - creates keycloak user, ledger party, and ledger user
     // - grants rights to the user to act as and read as the party
-    const appUser = await base.step('Create a unique test AppUser', async () => {
-      return await AppUserSetup.create(request, keycloak, tagProvider);
+    const appUser = await base.step('Create a unique test Customer', async () => {
+      return await CustomerSetup.create(request, keycloak, tagProvider);
     });
     await use(appUser);
   },

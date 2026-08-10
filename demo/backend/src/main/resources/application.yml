@@ -28,15 +28,45 @@ management:
         include: '*'
 
 ledger:
-  application-id: ${AUTH_APP_PROVIDER_BACKEND_USER_ID:AppId}
+  application-id: ${APP_BACKEND_USER_ID:AppId}
   registry-base-uri: ${REGISTRY_BASE_URI}
 
-# Access to the application is restricted to authorized end users from organization (e.g. AppProvider, AppUser) registered as tenant.
-# Backend service starts with a single AppProvider internal tenant. Additional tenant registration is available through
-# the /admin/tenant-registrations endpoint.
+# The three organisations in the leasing workflow. One Canton participant each, so each has a
+# ledger port and a PQS database of its own and the backend holds one connection per entry —
+# see LeasingParties. Party ids and tokens are resolved at container start by splice-onboarding;
+# an entry whose party is blank is an organisation that is not running, and is dropped.
+leasing:
+  parties:
+    - role: CAR_DEALER
+      name: Car Dealer
+      party: ${CAR_DEALER_PARTY:}
+      token: ${CAR_DEALER_BACKEND_USER_TOKEN:}
+      ledger-port: ${CAR_DEALER_LEDGER_PORT:0}
+      pqs-database: ${CAR_DEALER_PQS_DATABASE:}
+    - role: LEASING_COMPANY
+      name: Leasing Company
+      party: ${LEASING_COMPANY_PARTY:}
+      token: ${LEASING_COMPANY_BACKEND_USER_TOKEN:}
+      ledger-port: ${LEASING_COMPANY_LEDGER_PORT:0}
+      pqs-database: ${LEASING_COMPANY_PQS_DATABASE:}
+    - role: CUSTOMER
+      name: Customer
+      party: ${CUSTOMER_PARTY:}
+      token: ${CUSTOMER_BACKEND_USER_TOKEN:}
+      ledger-port: ${CUSTOMER_LEDGER_PORT:0}
+      pqs-database: ${CUSTOMER_PQS_DATABASE:}
+
+# Access to the application is restricted to authorized end users from organization (e.g. CarDealer,
+# Customer) registered as tenant. A tenant is what turns a login into a party: whoever logs in as
+# one of its users acts as its partyId for the whole session, which is how one backend serves three
+# organisations without any endpoint taking a party from the request.
+#
+# Only the car dealer is declared here, because it is the only organisation with a Keycloak realm;
+# the other two are added by application-shared-secret.yml, the mode in which they run.
 application:
   tenants:
-    AppProvider:
-      tenantId: AppProvider
-      partyId: ${APP_PROVIDER_PARTY}
+    CarDealer:
+      tenantId: CarDealer
+      partyId: ${CAR_DEALER_PARTY:}
+      walletUrl: http://wallet.localhost:${CAR_DEALER_UI_PORT:3000}
       internal: true

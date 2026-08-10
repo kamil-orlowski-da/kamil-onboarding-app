@@ -13,10 +13,10 @@ check() {
   curl -sf "http://localhost:${port}/health" > /dev/null
 }
 
-if [ "$APP_USER_PROFILE" = "on" ]; then
+if [ "$CUSTOMER_PROFILE" = "on" ]; then
   check "2${CANTON_HTTP_HEALTHCHECK_PORT_SUFFIX}"
 fi
-if [ "$APP_PROVIDER_PROFILE" = "on" ]; then
+if [ "$CAR_DEALER_PROFILE" = "on" ]; then
   check "3${CANTON_HTTP_HEALTHCHECK_PORT_SUFFIX}"
 fi
 if [ "$SV_PROFILE" = "on" ]; then
