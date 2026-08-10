@@ -1,7 +1,14 @@
-export const PROVIDER_STORAGE = 'storage/providerState.json';
-export const USER_STORAGE = 'storage/userState.json';
-export const CAR_DEALER_BASE = 'http://car-dealer.localhost:3000';
-export const CAR_DEALER_LOGIN_URL = `${CAR_DEALER_BASE}/login`;
-export const TENANTS_URL = `${CAR_DEALER_BASE}/tenants`;
-export const WALLET_URL = 'http://wallet.localhost:2000/';
-export const DEFAULT_PASSWORD = 'abc123';
+// Copyright (c) 2026, Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
+// SPDX-License-Identifier: 0BSD
+
+// The three doors. Each organisation has one hostname on one port, and the pairing is the
+// whole of identity in this application — see config/nginx/frontend.conf.
+
+export const DOORS = [
+    { role: 'CarDealer', name: 'Car Dealer', host: 'car-dealer.localhost', port: 3000 },
+    { role: 'Customer', name: 'Customer', host: 'customer.localhost', port: 2000 },
+    { role: 'LeasingCompany', name: 'Leasing Company', host: 'leasing-company.localhost', port: 5000 },
+] as const;
+
+export const url = (door: (typeof DOORS)[number], path = '/') =>
+    `http://${door.host}:${door.port}${path}`;

@@ -20,14 +20,12 @@ import org.springframework.stereotype.Component;
  *
  * <p>A party id and a token arrive from {@code splice-onboarding} at container start. The party is
  * what makes an entry real: an organisation whose stack is not running has none, which is why
- * {@link #active()} rather than {@link #getParties()} is what the rest of the backend reads. In
- * oauth2 mode only the car dealer has a Keycloak realm, so only the car dealer is active and the
- * backend behaves exactly as it did before the split.
+ * {@link #active()} rather than {@link #getParties()} is what the rest of the backend reads.
  *
  * <p>{@code ledgerPort} and {@code pqsDatabase} are the whole reason this is not just a list of
  * names: a party's contracts exist on its own participant and nowhere else, so reaching them means
  * reaching that node. {@code LedgerApi} and {@code Pqs} each open one connection per entry here and
- * pick between them by the party the caller is authenticated as.
+ * pick between them by the acting party, which is the one whose door the request came in by.
  */
 @Component
 @ConfigurationProperties(prefix = "leasing")
@@ -69,8 +67,9 @@ public class LeasingParties {
     }
 
     /**
-     * The backend's ledger token for this party in shared-secret mode. Blank in oauth2 mode, where
-     * the backend mints its own from client credentials — see {@code TokenProvider}.
+     * The backend's ledger token for this party, issued by {@code splice-onboarding} and handed
+     * over through the onboarding volume. Not application authentication — there is none — but the
+     * credential the backend presents to this organisation's participant.
      */
     public String getToken() {
       return token;
@@ -121,9 +120,19 @@ public class LeasingParties {
   }
 
   /**
-   * The leasing role a party plays. Empty is an ordinary answer: a logged-in party need not be one
-   * of the three, and authentication says nothing about having a leasing role.
+   * The organisation playing this role, or empty if its stack is not up.
+   *
+   * <p>How a request finds its party: nginx names the role, {@link
+   * com.digitalasset.demo.identity.ActingParty} looks it up here. At most one entry per role, by
+   * construction — there is exactly one car dealer.
    */
+  public Optional<Deployment> byRole(Role role) {
+    return role == null
+        ? Optional.empty()
+        : active().stream().filter(d -> role == d.getRole()).findFirst();
+  }
+
+  /** The leasing role a party plays, or empty if this deployment has never heard of it. */
   public Optional<Role> roleOf(String party) {
     return byParty(party).map(Deployment::getRole);
   }

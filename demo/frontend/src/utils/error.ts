@@ -48,10 +48,11 @@ export function useErrorHandling(action: string) {
             } catch (err) {
                 const { status, message } = extractError(err);
                 if (status === 400) return toast.displayError(message ? `${action} reason: ${message}` : `Invalid input in ${action}`);
-                if (status === 401) return toast.displayError(message ? `${action} reason: ${message}` : `Unauthorized for ${action}`);
                 if (status === 403) return toast.displayError(message ? `${action} reason: ${message}` : `Forbidden for ${action}`);
                 if (status === 404) return toast.displayError(message ? `${action} reason: ${message}` : `Not Found for ${action}`);
-                if (status === 409) return toast.displayError(message ? `${action} reason: ${message}` : `Conflict in ${action}`);
+                // The organisation this door belongs to is not running. Its own message says
+                // which one, and is worth more than the status.
+                if (status === 503) return toast.displayError(message ? `${action} reason: ${message}` : `Not running: ${action}`);
                 toast.displayError(message ? `${action} reason: ${message}` : `Unexpected error for ${action}`);
             }
         };

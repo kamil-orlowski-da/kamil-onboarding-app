@@ -13,8 +13,8 @@ workflow between them does not — there is no Daml model for it yet.
 
 A separate file rather than a section in upstream's `README.md`, so bumping the quickstart
 stays a merge instead of a reconciliation. What the quickstart gave us — login, tenant
-registration, and the licensing demo that "What was removed" below takes out — is drawn as
-sequence diagrams in [QUICKSTART-FLOWS.md](QUICKSTART-FLOWS.md).
+registration, and the licensing demo, all of which "What was removed" below takes out — is
+drawn as sequence diagrams in [QUICKSTART-FLOWS.md](QUICKSTART-FLOWS.md).
 
 [cn-quickstart]: https://github.com/digital-asset/cn-quickstart
 
@@ -23,12 +23,13 @@ sequence diagrams in [QUICKSTART-FLOWS.md](QUICKSTART-FLOWS.md).
 | Where | What |
 | --- | --- |
 | `demo/docker/modules/localnet/` | A third organisation: the `leasing-company` participant, validator, wallet and ANS UIs on port prefix `5`. `app-provider` and `app-user` renamed to `car-dealer` and `customer` |
-| `demo/common/openapi.yaml` | `Parties` tag: `GET /actors`; the `Role`/`Actor` schemas; `leasingRole` on `AuthenticatedUser` |
+| `demo/common/openapi.yaml` | `Parties` tag: `GET /actors` and `GET /actors/current`; the `Role`/`Actor` schemas |
 | `demo/backend/.../config/LeasingParties.java` | The three organisations and how to reach each: party, token, ledger port, PQS database |
 | `demo/backend/.../ledger/LedgerApi.java` | One gRPC channel per participant, chosen by the acting party |
 | `demo/backend/.../pqs/Pqs.java` | One PQS database per participant; every read names the party reading |
-| `demo/backend/.../service/*ApiImpl.java` | `ActorsApiImpl` lists the three from config; `UserApiImpl` reports the caller's `leasingRole` |
-| `demo/backend/.../security/` | Both filter chains permit `GET /actors`; three shared-secret logins, one per organisation |
+| `demo/backend/.../service/ActorsApiImpl.java` | Lists the three from config, and answers which one this door is |
+| `demo/backend/.../identity/ActingParty.java` | Turns the `X-Leasing-Role` header nginx sets into the party a request acts as |
+| `demo/config/nginx/frontend.conf` | Binds each organisation's hostname to one role, and refuses a hostname on somebody else's port |
 | `demo/frontend/src/` | `views/PartiesView.tsx`, `stores/partyStore.tsx`, `roles.ts`, plus the route in `App.tsx` and the nav link in `Header.tsx` |
 | `demo/daml/leasing/`, `leasing-tests/` | The Daml package the leasing contracts go in, and its test package. Both empty so far |
 
@@ -38,16 +39,28 @@ Upstream's licensing demo API is gone: the `/app-install-requests`, `/app-instal
 `/licenses` and `/license-renewal-requests` paths, their four `*ApiImpl` classes, and the
 views, stores and modals that drove them (`AppInstallsView`, `LicensesView`,
 `appInstallStore`, `licenseStore`, the three `License*Modal`s, `types.ts`), plus
-`workflow.spec.ts` and its page objects. What remains of the HTTP API is `GET /actors` and
-the infrastructure around it — `/feature-flags`, `/login-links`, `/user` and
-`/admin/tenant-registrations`.
+`workflow.spec.ts` and its page objects.
+
+**Authentication is gone entirely**, and with it most of what was left.
+`spring-boot-starter-security` and both OAuth2 starters are off the classpath; the whole
+`security/` package — both filter chains, `AuthUtils`, the token and user providers, the two
+authority classes — is deleted, along with `TenantPropertiesRepository`, `AdminApiImpl`,
+`UserApiImpl`, `FeatureFlagsImpl`, `LoginLinksApiImpl`, the `/user`, `/login-links`,
+`/feature-flags` and `/admin/tenant-registrations` paths, `LoginView`,
+`TenantRegistrationView`, `userStore`, `tenantRegistrationStore`, `docker/modules/keycloak/`
+and every `AUTH_MODE` branch in the Makefile, the compose files and the onboarding scripts.
+`docker/modules/devnet/` went too: it was the OAuth2 deployment of an application that no
+longer has an OAuth2 mode.
+
+What replaced it is one header. See "The address is the identity" below. What remains of the
+HTTP API is `GET /actors` and `GET /actors/current`.
 
 The party registry went with the split. `PartyRegistry`, the three `POST` registrations that
 wrote to it, `PartyRequests`, and the `register-app-user-tenant` container that registered a
 tenant at runtime are all gone: with one participant per organisation there is a fixed cast of
 three, each with a party its own validator allocated, so who exists is configuration rather
 than something to create. `GET /actors` now reads `LeasingParties`, and the **This is me**
-checkbox has nothing left to do — the party you are logged in as *is* one of the three.
+checkbox has nothing left to do — the party a door acts as *is* one of the three.
 
 The Daml model went too. Upstream's `daml/licensing/` and its tests are replaced by
 `demo/daml/leasing/`, a package with no templates in it yet, and the
@@ -83,44 +96,50 @@ error classes, Actuator for `/health`, Spring Security for `/logout`, and its ex
 From `demo/`:
 
 ```bash
-make setup     # writes .env.local: auth mode, party hint, observability
+make setup     # writes .env.local: party hint, observability, test mode
 make start     # builds everything, then brings up LocalNet, PQS, the backend and nginx
 make status    # what is up
 make stop
 ```
 
-Then <http://car-dealer.localhost:3000>, or `make start-vite-dev` for the frontend with
-hot reload on port 5173. **Parties** is in the nav — and stays there when logged out, which
-is deliberate (see below).
+Then <http://car-dealer.localhost:3000>, or `make start-vite-dev` for the frontend with hot
+reload on port 5173. There is nothing to log in as, and every screen is reachable
+immediately.
 
-Three logins, one per organisation, each with a door on its own port:
+One door per organisation, and the door is who you are:
 
-| Log in as | Acts as | App | Participant | Wallet |
-| --- | --- | --- | --- | --- |
-| `dealer` | the car dealer | <http://car-dealer.localhost:3000> | `3901` | <http://wallet.localhost:3000> |
-| `customer` | the customer | <http://customer.localhost:2000> | `2901` | <http://wallet.localhost:2000> |
-| `leasing` | the leasing company | <http://leasing-company.localhost:5000> | `5901` | <http://wallet.localhost:5000> |
+| Open | You are | Participant | Wallet |
+| --- | --- | --- | --- |
+| <http://car-dealer.localhost:3000> | the car dealer | `3901` | <http://wallet.localhost:3000> |
+| <http://customer.localhost:2000> | the customer | `2901` | <http://wallet.localhost:2000> |
+| <http://leasing-company.localhost:5000> | the leasing company | `5901` | <http://wallet.localhost:5000> |
 
 The three doors lead to the same place — one frontend bundle, one backend on 8080 — and the
-hostname does not pick who you are. **The login does**, through the tenant its username
-belongs to, so signing in as `customer` at the car dealer's address makes you the customer.
-What the ports buy you is a separate origin per organisation, which means a separate session
-cookie: open two of them in one browser and you really are two parties at once, rather than
-logging one out by logging the other in.
+hostname is the only thing that picks who you are. Open two of them in one browser and you
+really are two organisations at once; there is no session to log one out by logging the other
+in, and no request either tab can send that makes it the other one.
 
-Log in as each in turn and the **Parties** screen marks a different row as you, `/user`
-reports a different party, and the wallet link points at a different organisation's UI port.
-That is the whole of what three participants buys until there are contracts to move between
-them.
+The pairing is exact. `customer.localhost:3000` is the customer's name on the dealer's port
+and gets a `421 Misdirected Request` rather than quietly serving the dealer's app, which is
+what the old aliasing config did.
 
-Backend only, without the browser. `/actors` needs no authentication:
+Open each in turn and the **Parties** screen marks a different row as you, `/actors/current`
+answers a different organisation, and the wallet link points at a different organisation's UI
+port. That is the whole of what three participants buys until there are contracts to move
+between them.
+
+Backend only, without the browser. Nothing needs a credential, but everything except
+`/actors` needs to know which organisation is asking, and going straight to port 8080 skips
+the nginx that would have said. Send the header yourself:
 
 ```bash
-curl localhost:8080/actors      # the three organisations, with their real party ids
-
-curl -c jar -X POST localhost:8080/login -d 'username=dealer'
-curl -b jar localhost:8080/user
+curl localhost:8080/actors                                  # the cast, on any door
+curl -H 'X-Leasing-Role: CAR_DEALER' localhost:8080/actors/current
 ```
+
+Sending it by hand like this is only possible because you reached the backend port directly.
+Through nginx the header is set with `proxy_set_header`, which discards whatever the browser
+sent under that name — a tab at the customer's door cannot claim to be the dealer.
 
 ## One backend, three participants
 
@@ -137,34 +156,50 @@ labels over one ledger.
 | `leasing-company` | `5` | 5000 | — |
 
 The application tier stays single. One `backend-service` on 8080 opens one gRPC channel and
-one PQS datasource per participant and picks between them by the party you are logged in as:
+one PQS datasource per participant and picks between them by the acting party:
 `LeasingParties` holds the three, `LedgerApi` keys its connections by party, and every `Pqs`
-read takes the party reading. So the backend never chooses a party — the session does, through
-the tenant its username belongs to — and there is no connection that could submit as somebody
-else even by mistake, because the credentials for a party only exist on its own node.
+read takes the party reading. So the backend never chooses a party — the door does — and there
+is no connection that could submit as somebody else even by mistake, because the credentials
+for a party only exist on its own node.
 
 **The LocalNet fork.** `demo/docker/modules/` came from cn-quickstart verbatim, and renaming
 `app-provider` to `car-dealer` and `app-user` to `customer` touches nearly every file in it.
 A future quickstart bump is therefore a reconciliation rather than a merge. That is the price
-of names that match the domain, paid deliberately. Two things were left alone: the vendored
+of names that match the domain, paid deliberately. One thing was left alone: the vendored
 Splice test sources under `daml/external-test-sources/`, where `app-provider` is Splice's own
-test party name and unrelated to our topology, and `docker/modules/devnet/`, a standalone
-deployment target whose Keycloak realm name is a contract with an external splice-node.
+test party name and unrelated to our topology.
 
-**oauth2 mode still runs two organisations.** The leasing company has no Keycloak realm — the
-realm files are 2,300 lines of generated JSON with cross-referenced UUIDs, and adding a third
-by hand is a separate job — so `make start` gates its profile, its PQS and the customer's PQS
-on `AUTH_MODE`. In oauth2 the stack is exactly what it was before the split, under the new
-names; in shared-secret, which is what `.env.local` selects, all three run. The backend needs
-no switch for this: a `leasing.parties` entry whose party id is blank is simply dropped.
+**All three always run.** There used to be an `AUTH_MODE` that gated the leasing company's
+profile and two of the three PQS pipelines, because only the car dealer had a Keycloak realm.
+With no authentication there is nothing to have a realm for, so the variable, the branches and
+the module are gone and `make start` brings up the three of them. The backend still needs no
+switch: a `leasing.parties` entry whose party id is blank is simply dropped, so a deployment
+running one or two organisations serves that many doors.
 
-## Two things that will look wrong
+## The address is the identity
 
-**`/actors` is open.** It needs no authentication — `permitAll` in both `OAuth2Config` and
-`SharedSecretConfig`. It is the login screen's counterpart, a list of who you could log in as,
-so it has to be readable before anyone has logged in, and it discloses nothing a party id does
-not already disclose. Every other endpoint is authenticated, and each one reads or writes as
-the caller's own party.
+There is no authentication in this application, and the demo is better for it. What a login
+was actually doing here was picking one of three parties, and the three parties already have
+three addresses. So the hostname does the picking: `config/nginx/frontend.conf` holds a `map`
+from `host:port` to a role, sets `X-Leasing-Role` on the way to the backend, and `ActingParty`
+looks that role up in `LeasingParties` to get the party every read and write then names.
+
+Three properties fall out of that, and they are why this is not just "auth removed":
+
+* **Nothing a client sends can change it.** `proxy_set_header` overwrites the header, so a
+  browser at the customer's door cannot claim the dealer's role.
+* **Mismatched pairings are refused, not aliased.** The map defaults to empty and the server
+  block answers 421, so `customer.localhost:3000` is an error rather than the dealer's app
+  under the customer's name — which is exactly what it used to be.
+* **It is stateless.** No session, no cookie, no storage state in the Playwright suite, and
+  three tabs are three organisations with nothing shared between them.
+
+The cost is real and worth stating: this is not authorization, and nothing here would be
+adequate on a deployment anyone could reach. It is a demo of a ledger's isolation, and the
+ledger's isolation is not what got removed — a door still cannot read another organisation's
+contracts, because that participant never received them.
+
+## One thing that will look wrong
 
 **An unknown party is an error, not an empty answer.** `Pqs` and `LedgerApi` both fail loudly
 with the list of parties they do know rather than quietly falling back to one of them, because

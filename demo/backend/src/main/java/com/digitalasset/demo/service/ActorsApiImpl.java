@@ -5,6 +5,7 @@ import static com.digitalasset.demo.utility.TracingUtils.tracingCtx;
 
 import com.digitalasset.demo.api.ActorsApi;
 import com.digitalasset.demo.config.LeasingParties;
+import com.digitalasset.demo.identity.ActingParty;
 import io.opentelemetry.instrumentation.annotations.WithSpan;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -19,20 +20,22 @@ import org.springframework.web.bind.annotation.RequestMapping;
 /**
  * Who is in this deal: the three organisations, read from configuration.
  *
- * <p>Unauthenticated, and not scoped to an acting party. It is the login screen's counterpart —
- * before you have picked a party you need to see which ones there are — and it discloses nothing a
- * party id does not already disclose. Contrast every vehicle endpoint, which is authenticated
- * because it reads a particular party's contracts.
+ * <p>Two answers from one list. {@code /actors} is the cast, the same on every door and scoped to
+ * nobody; {@code /actors/current} is which of them this door is, which is the whole of identity in
+ * this application now that there is no login. Contrast every vehicle endpoint, which reads a
+ * particular party's contracts and so can only answer for the acting one.
  */
 @Controller
 @RequestMapping("${openapi.asset.base-path:}")
 public class ActorsApiImpl implements ActorsApi {
   private static final Logger logger = LoggerFactory.getLogger(ActorsApiImpl.class);
   private final LeasingParties parties;
+  private final ActingParty acting;
 
   @Autowired
-  public ActorsApiImpl(LeasingParties parties) {
+  public ActorsApiImpl(LeasingParties parties, ActingParty acting) {
     this.parties = parties;
+    this.acting = acting;
   }
 
   @Override
@@ -45,8 +48,21 @@ public class ActorsApiImpl implements ActorsApi {
             CompletableFuture.supplyAsync(
                 () ->
                     ResponseEntity.ok(
-                        parties.active().stream()
-                            .map(d -> new Actor(d.getParty(), d.getRole(), d.getName()))
-                            .toList())));
+                        parties.active().stream().map(ActorsApiImpl::toApi).toList())));
+  }
+
+  @Override
+  @WithSpan
+  public CompletableFuture<ResponseEntity<Actor>> getCurrentActor() {
+    // On the request thread, like every other read of the acting party: the door is a
+    // request header, and traceServiceCallAsync does not carry the request with it.
+    Actor self = toApi(acting.organisation());
+    var ctx = tracingCtx(logger, "getCurrentActor", "party", self.getParty());
+    return traceServiceCallAsync(
+        ctx, () -> CompletableFuture.supplyAsync(() -> ResponseEntity.ok(self)));
+  }
+
+  private static Actor toApi(LeasingParties.Deployment d) {
+    return new Actor(d.getParty(), d.getRole(), d.getName());
   }
 }

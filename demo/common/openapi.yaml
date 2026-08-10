@@ -1,64 +1,13 @@
 openapi: 3.0.0
 info:
   title: Backend API
-  description: API to manage vehicle leasing parties and Tenant Registrations
+  description: API for the vehicle leasing workflow
   version: 1.0.0
 
 tags:
-  - name: Feature Flags
-  - name: Auth
   - name: Parties
-  - name: Admin
 
 paths:
-  /feature-flags:
-    get:
-      tags: [Feature Flags]
-      summary: Get feature flags
-      operationId: getFeatureFlags
-      responses:
-        '200':
-          description: A list of feature flags
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/FeatureFlags'
-        '500':
-          $ref: '#/components/responses/InternalError'
-  /login-links:
-    get:
-      tags: [Auth]
-      summary: Get list of links that initiate login
-      operationId: listLinks
-      responses:
-        '200':
-          description: Links that initiate login flows
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/LoginLink'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /user:
-    get:
-      tags: [Auth]
-      summary: Get Authenticated User
-      operationId: getAuthenticatedUser
-      responses:
-        '200':
-          description: Current authenticated user
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuthenticatedUser'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
   # --- Parties ----------------------------------------------------------------
   #
   # Who is in this deal: a car dealer supplies the vehicle, a leasing company finances
@@ -66,12 +15,13 @@ paths:
   # participant, so this is deployment configuration rather than domain state — there is
   # nothing to create, and the list is the same on every read.
   #
-  # Unauthenticated, unlike everything below it, and the reason is worth keeping: the
-  # login screen's counterpart is a list of who you could log in as, which has to be
-  # readable before anyone has logged in. It discloses nothing a party id does not
-  # already disclose. Enforced outside this document, in the security filter chains
-  # (`OAuth2Config` and `SharedSecretConfig`) — this API states authentication nowhere,
-  # so the spec alone will not tell you.
+  # There is no authentication in this API, and no operation takes a party. Which
+  # organisation a request belongs to is decided by the host it arrived on: nginx binds
+  # each organisation's hostname to one role and states it in `X-Leasing-Role`, and the
+  # backend acts as that party. So the same request is a different request at
+  # car-dealer.localhost and at customer.localhost, and nothing a client sends can change
+  # that. It is stated nowhere in this document because it happens entirely above it —
+  # see `config/nginx/frontend.conf` and `identity/ActingParty`.
 
   /actors:
     get:
@@ -93,110 +43,35 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
-  /admin/tenant-registrations:
+  /actors/current:
     get:
-      tags: [Admin]
-      summary: List all Tenant Registrations
-      operationId: listTenantRegistrations
+      tags: [Parties]
+      summary: Which organisation this door belongs to
+      description: >
+        The one entry of `/actors` that this host is. What used to be "who am I logged in
+        as", answered by the deployment rather than by a session: the same application at
+        customer.localhost answers Customer, and there is no request that makes it answer
+        anything else.
+
+
+        400 if the request did not come through nginx, which is the only way to arrive
+        without a role; 503 if the role is one of the three but its stack is not running.
+      operationId: getCurrentActor
       responses:
         '200':
-          description: A list of Tenant Registrations
+          description: The organisation this request acts as
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/TenantRegistration'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-    post:
-      tags: [Admin]
-      summary: Create Tenant Registration
-      operationId: createTenantRegistration
-      requestBody:
-        description: Tenant Registration object
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/TenantRegistrationRequest'
-            examples:
-              oauth2:
-                value:
-                  tenantId: "tenant-123"
-                  partyId: "party-abc"
-                  walletUrl: "http://wallet.localhost:2000/"
-                  clientId: "client-xyz"
-                  issuerUrl: "http://keycloak.localhost:8082/realms/CarDealer"
-                  internal: false
-              sharedSecret:
-                value:
-                  tenantId: "tenant-ss"
-                  partyId: "party-ss"
-                  walletUrl: "http://wallet.localhost:2000/"
-                  users: [ "alice","bob" ]
-                  internal: true
-      responses:
-        '201':
-          description: Registration created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TenantRegistration'
+                $ref: '#/components/schemas/Actor'
         '400':
           $ref: '#/components/responses/BadRequest'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /admin/tenant-registrations/{tenantId}:
-    delete:
-      tags: [Admin]
-      summary: Delete Tenant Registration
-      operationId: deleteTenantRegistration
-      parameters:
-        - $ref: '#/components/parameters/TenantId'
-      responses:
-        '204':
-          description: Tenant registration deleted
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
         '500':
           $ref: '#/components/responses/InternalError'
 
 components:
-  parameters:
-    ContractId:
-      name: contractId
-      in: path
-      required: true
-      description: Ledger contract ID
-      schema:
-        type: string
-    CommandId:
-      name: commandId
-      in: query
-      required: true
-      description: The command ID for the ledger transaction
-      schema:
-        type: string
-    TenantId:
-      name: tenantId
-      in: path
-      required: true
-      description: Tenant identifier
-      schema:
-        type: string
   responses:
     BadRequest:
       description: Invalid request
@@ -204,8 +79,11 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
-    Unauthorized:
-      description: Not authenticated
+    # The request named an organisation this deployment knows but is not running — its
+    # profile is off, so there is no party, no participant and nothing to answer with.
+    # Temporary by nature, which is why it is not a 404.
+    Unavailable:
+      description: That organisation is not running in this deployment
       content:
         application/problem+json:
           schema:
@@ -222,12 +100,6 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
-    Conflict:
-      description: Conflict with current state of the resource
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/ErrorResponse'
     InternalError:
       description: An internal server error occurred
       content:
@@ -235,108 +107,6 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
   schemas:
-    TenantRegistrationRequest:
-      type: object
-      required:
-        - tenantId
-        - partyId
-        - walletUrl
-      properties:
-        tenantId:
-          type: string
-        partyId:
-          type: string
-        walletUrl:
-          type: string
-        clientId:
-          type: string
-          description: Required when authMode is oauth2
-        issuerUrl:
-          type: string
-          description: Required when authMode is oauth2
-        users:
-          type: array
-          description: Required (non-empty) when authMode is shared-secret
-          items:
-            type: string
-
-    TenantRegistration:
-      type: object
-      required:
-        - tenantId
-        - partyId
-        - walletUrl
-        - internal
-      properties:
-        tenantId:
-          type: string
-          description: Tenant identifier
-        partyId:
-          type: string
-          description: Party identifier
-        walletUrl:
-          type: string
-          description: Wallet URL for payment redirects
-          format: uri
-        clientId:
-          type: string
-          description: OAuth2 client identifier
-        issuerUrl:
-          type: string
-          description: Issuer URL
-          format: uri
-        internal:
-          type: boolean
-          description: Internal registration
-        users:
-          type: array
-          items:
-            type: string
-    AuthenticatedUser:
-      type: object
-      required:
-        - name
-        - party
-        - roles
-        - isAdmin
-        - walletUrl
-      properties:
-        name:
-          type: string
-        party:
-          type: string
-        roles:
-          type: array
-          items:
-            type: string
-        isAdmin:
-          type: boolean
-        walletUrl:
-          type: string
-        # Which part this party plays in the leasing workflow, taken from the
-        # deployment's configured cast. Optional because a session's party need not be
-        # one of them: an oauth2 tenant registered at runtime is authenticated but has
-        # no leasing role. A display hint only — the backend re-checks on every request
-        # regardless of what the frontend chose to render. Distinct from `roles` above,
-        # which are authentication roles.
-        #
-        # A bare `$ref`, with the prose in a comment rather than a sibling
-        # `description`: OpenAPI 3.0 ignores anything alongside a `$ref`, so a
-        # description here would read as documentation and generate as nothing.
-        leasingRole:
-          $ref: '#/components/schemas/Role'
-
-    LoginLink:
-      type: object
-      required:
-        - name
-        - url
-      properties:
-        name:
-          type: string
-        url:
-          type: string
-
     # --- Parties --------------------------------------------------------------
 
     Role:
@@ -371,19 +141,10 @@ components:
           type: string
           example: Car Dealer
 
-    FeatureFlags:
-      type: object
-      properties:
-        authMode:
-          type: string
-          enum:
-            - oauth2
-            - shared-secret
-
     ErrorResponse:
       type: object
       properties:
         message:
           type: string
           nullable: true
-          example: "TenantId is required"
+          example: "No X-Leasing-Role header"

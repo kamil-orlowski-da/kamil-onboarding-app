@@ -1,27 +1,26 @@
 // Copyright (c) 2026, Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
 // SPDX-License-Identifier: 0BSD
 
-import React, { useEffect } from 'react';
-import { useUserStore } from '../stores/userStore';
-import { useNavigate } from 'react-router-dom';
+// It used to bounce you to /login when there was no session. There is no session and no
+// login: the address you opened already says which organisation you are, so there is
+// nowhere to send you and nothing to wait for.
+
+import React from 'react';
+import { usePartyStore } from '../stores/partyStore';
 
 const HomeView: React.FC = () => {
-    const { user, loading } = useUserStore();
-    const navigate = useNavigate();
-
-    useEffect(() => {
-        if (!loading && user === null) {
-            navigate('/login');
-        }
-    }, [user, loading, navigate]);
-
-    if (loading) {
-        return null;
-    }
+    const { self } = usePartyStore();
 
     return (
         <main>
             <h1>Home</h1>
+            {self && (
+                <p>
+                    You are looking at this deal as <strong>{self.name}</strong>. Every screen
+                    here reads that organisation's own participant, so what you can see is
+                    decided by the ledger. To watch one of the others, open its address.
+                </p>
+            )}
         </main>
     );
 };

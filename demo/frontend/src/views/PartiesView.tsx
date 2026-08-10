@@ -5,18 +5,16 @@
 // the backend reads this list out of configuration rather than a registry. The screen that used
 // to invent parties from a form is gone with the registry it wrote to.
 //
-// Reachable without logging in on purpose — it is the login screen's counterpart, a list of who
-// you could log in as. The row belonging to the party you are logged in as is marked, which is
-// where identity and the leasing cast visibly meet.
+// The same three rows on all three doors, with the one you are looking through marked. That
+// mark is the whole of identity here: it is not who you logged in as, it is which address you
+// opened, and it is why the other two screens show you what they show you.
 
 import React, { useEffect } from 'react'
 import { usePartyStore } from '../stores/partyStore'
-import { useUserStore } from '../stores/userStore'
 import { ROLE_LABELS } from '../roles'
 
 const PartiesView: React.FC = () => {
-    const { actors, fetchActors } = usePartyStore()
-    const { user } = useUserStore()
+    const { actors, self, fetchActors } = usePartyStore()
 
     useEffect(() => {
         fetchActors()
@@ -47,7 +45,7 @@ const PartiesView: React.FC = () => {
                             <tr key={actor.party}>
                                 <td>
                                     {actor.name}
-                                    {user?.party === actor.party && (
+                                    {self?.party === actor.party && (
                                         <span className="fw-bold"> — you</span>
                                     )}
                                 </td>

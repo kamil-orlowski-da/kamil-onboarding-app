@@ -3,13 +3,14 @@ import * as dotenv from 'dotenv';
 import {existsSync} from 'fs';
 import * as path from 'path';
 
-const { PROVIDER_STORAGE } = require('./tests/global.ts');
-
+// Loaded if the stack was started in TEST_MODE, and not required. The suite used to refuse
+// to start without it because it held the Keycloak credentials every test logged in with;
+// what is left in it is party ids, and the door tests do not need one. A running stack is
+// the only prerequisite now.
 const envPath = path.resolve(__dirname, '.generated.env');
-if (!existsSync(envPath)) {
-  throw new Error("Run Quickstart in TEST_MODE please.");
+if (existsSync(envPath)) {
+  dotenv.config({path: envPath});
 }
-dotenv.config({path: envPath});
 
 
 /**
@@ -46,19 +47,12 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
 
+  // One project, no dependencies and no stored state. There is nothing to log in as, so
+  // there is no setup project whose storageState everything else waits on.
   projects: [
     {
-      name: 'login',
-      testMatch: '**/login.spec.ts',
-    },
-
-    {
-      name: 'tenant-registrations',
-      testMatch: '**/tenant-registration.spec.ts',
-      dependencies: ['login'],
-      use: {
-        storageState: PROVIDER_STORAGE,
-      },
+      name: 'doors',
+      testMatch: '**/doors.spec.ts',
     },
   ],
 });

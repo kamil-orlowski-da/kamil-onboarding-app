@@ -128,8 +128,8 @@ if [[ $DO_INTEGRATION -eq 1 ]]; then
     if [[ ! -d "$INTEGRATION/node_modules" ]]; then
         (cd "$INTEGRATION" && npm ci) || true
     fi
-    # Playwright drives the real stack: it needs `make start` with TEST_MODE enabled and
-    # AUTH_MODE=oauth2, which is why it is opt-in rather than part of a default run.
+    # Playwright drives the real stack: it needs `make start` with TEST_MODE enabled, which
+    # is why it is opt-in rather than part of a default run.
     run "test: integration (playwright)" "$INTEGRATION" npx playwright test
 elif [[ $DO_TEST -eq 1 ]]; then
     skip "test: integration (playwright)" "opt-in, needs a running stack (--integration)"

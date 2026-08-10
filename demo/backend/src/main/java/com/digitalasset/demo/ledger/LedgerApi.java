@@ -8,7 +8,6 @@ import static com.digitalasset.demo.utility.TracingUtils.*;
 import com.daml.ledger.api.v2.*;
 import com.digitalasset.demo.config.LeasingParties;
 import com.digitalasset.demo.config.LedgerConfig;
-import com.digitalasset.demo.security.TokenProvider;
 import com.digitalasset.transcode.Converter;
 import com.digitalasset.transcode.codec.proto.ProtobufCodec;
 import com.digitalasset.transcode.java.Choice;
@@ -40,9 +39,10 @@ import org.springframework.stereotype.Component;
  * and can only be acted for through that node with that node's own token, so the acting party
  * decides the channel — there is no connection that could submit as somebody else even by mistake.
  *
- * <p>Every entry point therefore takes the acting party. Pass the authenticated party, which is
- * what {@code AuthUtils.asAuthenticatedParty} hands you; a party this deployment has no connection
- * for is a programming error and fails fast rather than reaching the wrong node.
+ * <p>Every entry point therefore takes the acting party. Pass the party the request is acting as,
+ * which is what {@link com.digitalasset.demo.identity.ActingParty#party()} hands you; a party this
+ * deployment has no connection for is a programming error and fails fast rather than reaching the
+ * wrong node.
  */
 @Component
 public class LedgerApi {
@@ -59,27 +59,17 @@ public class LedgerApi {
       CommandServiceGrpc.CommandServiceFutureStub commands) {}
 
   @Autowired
-  public LedgerApi(
-      LedgerConfig ledgerConfig, Optional<TokenProvider> tokenProvider, LeasingParties parties) {
+  public LedgerApi(LedgerConfig ledgerConfig, LeasingParties parties) {
     APP_ID = ledgerConfig.getApplicationId();
 
     Map<String, Connection> built = new LinkedHashMap<>();
     for (LeasingParties.Deployment deployment : parties.active()) {
-      // Shared-secret mode hands each party its own backend token through the onboarding
-      // volume. In oauth2 mode there is no such token and the backend mints one from client
-      // credentials instead, which is what TokenProvider does.
-      TokenProvider token;
-      if (deployment.getToken() != null && !deployment.getToken().isBlank()) {
-        String value = deployment.getToken();
-        token = () -> value;
-      } else {
-        token =
-            tokenProvider.orElseThrow(
-                () ->
-                    new IllegalStateException(
-                        "No ledger token for "
-                            + deployment.getParty()
-                            + " and no TokenProvider to mint one"));
+      // Each party's own token, minted by splice-onboarding on that party's participant and
+      // handed over through the onboarding volume. An entry with a party but no token is a
+      // half-finished onboarding, and failing here beats discovering it on the first command.
+      String token = deployment.getToken();
+      if (token == null || token.isBlank()) {
+        throw new IllegalStateException("No ledger token for " + deployment.getParty());
       }
 
       ManagedChannel channel =
@@ -337,10 +327,10 @@ public class LedgerApi {
   private static class Interceptor implements ClientInterceptor {
     private final Metadata.Key<String> AUTHORIZATION_HEADER =
         Metadata.Key.of("Authorization", Metadata.ASCII_STRING_MARSHALLER);
-    private final TokenProvider tokenProvider;
+    private final String token;
 
-    public Interceptor(TokenProvider tokenProvider) {
-      this.tokenProvider = tokenProvider;
+    public Interceptor(String token) {
+      this.token = token;
     }
 
     @Override
@@ -350,7 +340,7 @@ public class LedgerApi {
       return new ForwardingClientCall.SimpleForwardingClientCall<>(clientCall) {
         @Override
         public void start(Listener<RespT> responseListener, Metadata headers) {
-          headers.put(AUTHORIZATION_HEADER, "Bearer " + tokenProvider.getToken());
+          headers.put(AUTHORIZATION_HEADER, "Bearer " + token);
           super.start(responseListener, headers);
         }
       };

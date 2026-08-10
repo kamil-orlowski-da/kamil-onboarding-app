@@ -34,7 +34,8 @@ import org.springframework.stereotype.Component;
  * <p>Every read names the party reading. There is one PQS database per participant, each holding
  * only the contracts its own party is a stakeholder on, so the reading party decides which database
  * answers — and reading as the wrong one returns the wrong contracts rather than an error. Pass the
- * authenticated party, which is what {@code AuthUtils.asAuthenticatedParty} hands you.
+ * party the request is acting as, which is what {@link
+ * com.digitalasset.demo.identity.ActingParty#party()} hands you.
  *
  * <p>An empty result for a party that plainly should see something is the failure mode to know
  * about here: a missing {@code ReadAs} grant, a stalled Scribe pipeline and correct Canton

@@ -3,7 +3,7 @@
 
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { useUserStore } from '../stores/userStore';
+import { usePartyStore } from '../stores/partyStore';
 
 const Header: React.FC = () => {
     return (
@@ -27,85 +27,49 @@ const Header: React.FC = () => {
                         </button>
                     </div>
                     <div className="collapse navbar-collapse" id="navbarNav">
-                        <AuthenticatedLinks />
+                        <ul className="navbar-nav me-auto mb-2 mb-lg-0">
+                            <li className="nav-item">
+                                <Link className="nav-link" to="/">Home</Link>
+                            </li>
+                            <li className="nav-item">
+                                <Link className="nav-link" to="/parties">Parties</Link>
+                            </li>
+                        </ul>
                     </div>
                 </div>
                 <div>
-                    <UserSection />
+                    <OrganisationName />
                 </div>
             </nav>
         </header>
     );
 };
 
-const AuthenticatedLinks: React.FC = () => {
-    const { user, loading, fetchUser } = useUserStore();
+// A nameplate, not a session. Which organisation this is was decided by the address in the
+// address bar, so there is nothing here to sign out of and no other organisation to switch
+// to — that is a different hostname. Displayed all the same, because one browser with three
+// tabs open on three organisations is exactly how this demo is meant to be watched, and the
+// tabs are otherwise identical.
+const OrganisationName: React.FC = () => {
+    const { self, fetchSelf } = usePartyStore();
 
     React.useEffect(() => {
-        fetchUser();
-    }, [fetchUser]);
+        fetchSelf();
+    }, [fetchSelf]);
 
-    if (loading) {
-        return null;
+    if (self === null) {
+        return <div className="ms-auto">Loading...</div>;
     }
 
-    return (
-        <ul className="navbar-nav me-auto mb-2 mb-lg-0">
-            {user !== null && (
-                <>
-                    <li className="nav-item">
-                        <Link className="nav-link" to="/">Home</Link>
-                    </li>
-                    {user.isAdmin && (
-                        <li className="nav-item">
-                            <Link className="nav-link" to="/tenants">Tenants</Link>
-                        </li>
-                    )}
-                </>
-            )}
-            {/*
-                Outside the session check, unlike everything above: /actors is open, because a
-                list of who you could log in as has to be readable before you have logged in
-                as any of them.
-            */}
-            <li className="nav-item">
-                <Link className="nav-link" to="/parties">Parties</Link>
-            </li>
-        </ul>
-    );
-};
-
-const UserSection: React.FC = () => {
-    const { user, loading, fetchUser, logout } = useUserStore();
-
-    React.useEffect(() => {
-        fetchUser();
-    }, [fetchUser]);
-
-    if (loading) return <div className="ms-auto">Loading...</div>;
-
-
-    if (user === null) {
-        return (
-            <ul className="navbar-nav ms-auto">
-                <li className="nav-item">
-                    <Link className="nav-link" to="/login">Login</Link>
-                </li>
-            </ul>
-        );
-    }
-
+    // The name only. The role label next to it said the same word twice — "Car Dealer",
+    // "Car dealer" — because a name and a role are the same thing when there is exactly one
+    // organisation per role.
     return (
         <ul className="navbar-nav ms-auto">
             <li className="nav-item">
-                <span className="nav-link fw-bold" id="user-name">
-                    {user.name}
+                <span className="nav-link fw-bold" id="organisation-name">
+                    {self.name}
                 </span>
-            </li>
-            <li className="nav-item">
-                <button className="nav-link btn btn-link" onClick={logout}>
-                    Logout
-                </button>
             </li>
         </ul>
     );

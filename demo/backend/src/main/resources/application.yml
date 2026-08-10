@@ -16,10 +16,7 @@ server:
 logging:
   level:
     org.apache.coyote.http11.Http11InputBuffer: DEBUG
-    com.digitalasset.demo.oauth.Interceptor: DEBUG
     org.springframework: ERROR
-    org.springframework.security: INFO
-#    org.springframework.security.web.FilterChainProxy: TRACE
 
 management:
   endpoints:
@@ -31,10 +28,15 @@ ledger:
   application-id: ${APP_BACKEND_USER_ID:AppId}
   registry-base-uri: ${REGISTRY_BASE_URI}
 
-# The three organisations in the leasing workflow. One Canton participant each, so each has a
-# ledger port and a PQS database of its own and the backend holds one connection per entry —
-# see LeasingParties. Party ids and tokens are resolved at container start by splice-onboarding;
-# an entry whose party is blank is an organisation that is not running, and is dropped.
+# The three organisations in the leasing workflow, and the whole of who this application knows
+# about. One Canton participant each, so each has a ledger port and a PQS database of its own
+# and the backend holds one connection per entry — see LeasingParties. Party ids and tokens are
+# resolved at container start by splice-onboarding; an entry whose party is blank is an
+# organisation that is not running, and is dropped.
+#
+# Which of the three a request acts as is not configured here and is not a property of the
+# process: nginx binds each organisation's hostname to a role, and ActingParty looks it up in
+# this list. There is no login, no session and no default — see config/nginx/frontend.conf.
 leasing:
   parties:
     - role: CAR_DEALER
@@ -55,18 +57,3 @@ leasing:
       token: ${CUSTOMER_BACKEND_USER_TOKEN:}
       ledger-port: ${CUSTOMER_LEDGER_PORT:0}
       pqs-database: ${CUSTOMER_PQS_DATABASE:}
-
-# Access to the application is restricted to authorized end users from organization (e.g. CarDealer,
-# Customer) registered as tenant. A tenant is what turns a login into a party: whoever logs in as
-# one of its users acts as its partyId for the whole session, which is how one backend serves three
-# organisations without any endpoint taking a party from the request.
-#
-# Only the car dealer is declared here, because it is the only organisation with a Keycloak realm;
-# the other two are added by application-shared-secret.yml, the mode in which they run.
-application:
-  tenants:
-    CarDealer:
-      tenantId: CarDealer
-      partyId: ${CAR_DEALER_PARTY:}
-      walletUrl: http://wallet.localhost:${CAR_DEALER_UI_PORT:3000}
-      internal: true
