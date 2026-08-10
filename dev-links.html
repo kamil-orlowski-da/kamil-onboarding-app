@@ -95,8 +95,9 @@
   <p class="legend">
     The app has a door on each organisation's port &mdash; listed with that organisation below.
     All three lead to the same place: one frontend bundle, one backend on <code>8080</code>.
-    <strong>The hostname does not pick who you are</strong>; the login does. Signing in as
-    <code>customer</code> at <code>car-dealer.localhost:3000</code> makes you the customer.
+    <strong>The hostname is who you are</strong> &mdash; there is no login. nginx maps each
+    organisation's name and port to a role and tells the backend; a name on the wrong port,
+    like <code>customer.localhost:3000</code>, gets a <code>421</code>.
   </p>
   <div class="grid">
     <a class="card" href="http://car-dealer.localhost:5173">
@@ -105,16 +106,16 @@
       <div class="desc">Same app with hot reload, proxying <code>/api</code> to the backend. Only up while Vite runs.</div>
     </a>
     <a class="card" href="http://localhost:8080/actors">
-      <div class="name"><span class="dot"></span>Backend<span class="tag">no login needed</span></div>
+      <div class="name"><span class="dot"></span>Backend<span class="tag">no auth</span></div>
       <div class="url">localhost:8080/actors</div>
-      <div class="desc">The one backend behind all three organisations. <code>/actors</code> is the only open endpoint &mdash; it lists the three parties with their real ids. Everything else needs a session.</div>
+      <div class="desc">The one backend behind all three organisations. <code>/actors</code> lists the three parties with their real ids. Reaching it directly skips nginx, so everything else wants an <code>X-Leasing-Role</code> header naming the organisation.</div>
     </a>
   </div>
 
   <h2>Car Dealer &mdash; 3xxx</h2>
   <div class="grid">
     <a class="card" href="http://car-dealer.localhost:3000">
-      <div class="name"><span class="dot"></span>App UI<span class="tag">log in as dealer</span></div>
+      <div class="name"><span class="dot"></span>App UI<span class="tag">the car dealer</span></div>
       <div class="url">car-dealer.localhost:3000</div>
       <div class="desc">The React frontend, served by nginx from <code>frontend/dist</code>. Rebuilt by <code>./dev.sh</code>. Bare <code>localhost:3000</code> redirects here.</div>
     </a>
@@ -138,7 +139,7 @@
   <h2>Customer &mdash; 2xxx</h2>
   <div class="grid">
     <a class="card" href="http://customer.localhost:2000">
-      <div class="name"><span class="dot"></span>App UI<span class="tag">log in as customer</span></div>
+      <div class="name"><span class="dot"></span>App UI<span class="tag">the customer</span></div>
       <div class="url">customer.localhost:2000</div>
       <div class="desc">The same app on the customer's port. Use a second browser profile to be two parties at once &mdash; the session cookie is per origin, so this one is genuinely separate.</div>
     </a>
@@ -162,7 +163,7 @@
   <h2>Leasing Company &mdash; 5xxx</h2>
   <div class="grid">
     <a class="card" href="http://leasing-company.localhost:5000">
-      <div class="name"><span class="dot"></span>App UI<span class="tag">log in as leasing</span></div>
+      <div class="name"><span class="dot"></span>App UI<span class="tag">the leasing company</span></div>
       <div class="url">leasing-company.localhost:5000</div>
       <div class="desc">The same app on the leasing company's port. Bare <code>localhost:5000</code> is the wallet, not this &mdash; LocalNet claimed it first, so the app needs the full name.</div>
     </a>
@@ -218,11 +219,6 @@
       <div class="name"><span class="dot"></span>Grafana<span class="tag">observability</span></div>
       <div class="url">localhost:3030</div>
       <div class="desc">Metrics, logs and traces. Only started with <code>OBSERVABILITY_ENABLED=true</code> in <code>demo/.env.local</code>.</div>
-    </a>
-    <a class="card" href="http://keycloak.localhost:8082/admin/master/console/">
-      <div class="name"><span class="dot"></span>Keycloak<span class="tag">oauth2</span></div>
-      <div class="url">keycloak.localhost:8082</div>
-      <div class="desc">Identity provider admin console. Only started with <code>AUTH_MODE=oauth2</code>.</div>
     </a>
   </div>
 

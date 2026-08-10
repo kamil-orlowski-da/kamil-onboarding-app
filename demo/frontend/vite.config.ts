@@ -33,6 +33,11 @@ const setProxyCustomHeaders: NonNullable<ProxyOptions['configure']> = (proxy) =>
         proxyReq.setHeader('X-Forwarded-Proto', 'http')
         proxyReq.setHeader('X-Forwarded-Port', 5173)
         proxyReq.setHeader('host', 'car-dealer.localhost')
+        // Standing in for the nginx `map` in config/nginx/frontend.conf, which is what
+        // tells the backend which organisation a request belongs to. The dev server has
+        // one host and serves the car dealer, so the answer here is constant — to work as
+        // one of the other two, go through nginx on that organisation's own door.
+        proxyReq.setHeader('X-Leasing-Role', 'CAR_DEALER')
     });
 }
 
@@ -54,21 +59,6 @@ export default defineConfig(({ mode }: ConfigEnv) => {
                     target: `http://localhost:${backendPort}/`,
                     changeOrigin: false,
                     rewrite: path => path.replace(/^\/api/, ''),
-                    configure: setProxyCustomHeaders
-                },
-                '/login': {
-                    target: `http://localhost:${backendPort}/`,
-                    changeOrigin: false,
-                    configure: setProxyCustomHeaders
-                },
-                '/login/oauth2': {
-                    target: `http://localhost:${backendPort}/`,
-                    changeOrigin: false,
-                    configure: setProxyCustomHeaders
-                },
-                '/oauth2': {
-                    target: `http://localhost:${backendPort}/`,
-                    changeOrigin: false,
                     configure: setProxyCustomHeaders
                 },
             },

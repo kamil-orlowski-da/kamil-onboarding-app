@@ -8,8 +8,9 @@ services:
     labels:
       - "description=Backend service supporting the Vehicle Leasing workflow. One process holding
        one ledger connection and one PQS database per participant; which of them a request uses is
-       decided by the party you are logged in as. The *_PARTY and *_BACKEND_USER_TOKEN environment
-       variables are dynamically resolved at runtime before the main process is initiated."
+       decided by the hostname it arrived on, which nginx resolves to a role. The *_PARTY and
+       *_BACKEND_USER_TOKEN environment variables are dynamically resolved at runtime before the
+       main process is initiated."
     working_dir: /app
     env_file:
       - ./docker/backend-service/env/app.env
