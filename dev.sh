@@ -267,8 +267,9 @@ if [[ $MODE == full ]]; then
                 || warn "compose down failed; falling back to removing containers by label"
         fi
 
-        # Whatever `down` declined to remove: orphans from a previous AUTH_MODE, and
-        # `compose run` leftovers such as canton-console or the Daml shell. Matching on the
+        # Whatever `down` declined to remove: orphans from a previous profile set (the
+        # Keycloak containers, if this tree ever ran with them), and `compose run` leftovers
+        # such as canton-console or the Daml shell. Matching on the
         # project label keeps this to our own containers -- other checkouts are untouched.
         if [[ $DRY_RUN -eq 0 ]]; then
             STRAGGLERS=()

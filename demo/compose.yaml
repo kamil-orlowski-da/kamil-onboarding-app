@@ -13,7 +13,7 @@ services:
     working_dir: /app
     env_file:
       - ./docker/backend-service/env/app.env
-      - ./docker/backend-service/onboarding/env/${AUTH_MODE}.env
+      - ./docker/backend-service/onboarding/env/backend-users.env
     volumes:
       - ./backend/build/distributions/backend.tar:/backend.tar
       - ./docker/backend-service/start.sh:/app/start.sh
@@ -41,7 +41,7 @@ services:
 
   splice-onboarding:
     env_file:
-      - ./docker/backend-service/onboarding/env/${AUTH_MODE}.env
+      - ./docker/backend-service/onboarding/env/backend-users.env
     volumes:
       - ./docker/backend-service/onboarding/onboarding.sh:/app/scripts/on/backend-service.sh
       - ./daml/leasing/.daml/dist/demo-leasing-0.0.1.dar:/canton/dars/demo-leasing-0.0.1.dar

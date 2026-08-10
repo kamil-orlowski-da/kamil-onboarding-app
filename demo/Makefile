@@ -45,13 +45,10 @@ DOCKER_COMPOSE_FILES := -f compose.yaml
 ####  Setup Splice LocalNet
 ############################################################################
 DOCKER_COMPOSE_FILES += -f ${LOCALNET_DIR}/compose.yaml
-DOCKER_COMPOSE_PROFILES := --profile car-dealer --profile customer --profile sv --profile swagger-ui
-# The leasing company has no Keycloak realm of its own, so in oauth2 mode its stack stays down
-# and the demo runs with the two organisations it has always had. Everything below that is
-# gated the same way for the same reason.
-ifneq ($(AUTH_MODE),oauth2)
-  DOCKER_COMPOSE_PROFILES += --profile leasing-company
-endif
+# All three organisations, always. There used to be a mode in which only the car dealer had
+# a Keycloak realm and the other two stayed down; with no authentication left there is
+# nothing to have a realm for, and the demo is the three of them.
+DOCKER_COMPOSE_PROFILES := --profile car-dealer --profile customer --profile leasing-company --profile sv --profile swagger-ui
 DOCKER_COMPOSE_ENVFILE := --env-file .env --env-file .env.local --env-file ${LOCALNET_DIR}/compose.env --env-file ${LOCALNET_DIR}/env/common.env
 ifeq ($(RESOURCE_CONSTRAINTS_ENABLED),true)
   RESOURCE_CONSTRAINT_CONFIG := -f ${LOCALNET_DIR}/resource-constraints.yaml
@@ -68,19 +65,6 @@ ifeq ($(OBSERVABILITY_ENABLED),true)
 endif
 
 ############################################################################
-####  Keycloak (optional)
-############################################################################
-ifeq ($(AUTH_MODE),oauth2)
-    DOCKER_COMPOSE_FILES += -f ${MODULES_DIR}/keycloak/compose.yaml
-    DOCKER_COMPOSE_PROFILES += --profile keycloak
-    DOCKER_COMPOSE_ENVFILE += --env-file ${MODULES_DIR}/keycloak/compose.env
-
-    ifeq ($(RESOURCE_CONSTRAINTS_ENABLED),true)
-      RESOURCE_CONSTRAINT_CONFIG += -f ${MODULES_DIR}/keycloak/resource-constraints.yaml
-    endif
-endif
-
-############################################################################
 ####  Splice Onboarding
 ############################################################################
 DOCKER_COMPOSE_FILES += -f ${MODULES_DIR}/splice-onboarding/compose.yaml
@@ -94,10 +78,7 @@ endif
 DOCKER_COMPOSE_FILES += -f ${MODULES_DIR}/pqs/compose.yaml
 # One Scribe pipeline per participant: a party's contracts reach only its own PQS database, so
 # a backend reading as that party has nowhere else to look.
-DOCKER_COMPOSE_PROFILES += --profile pqs-car-dealer
-ifneq ($(AUTH_MODE),oauth2)
-  DOCKER_COMPOSE_PROFILES += --profile pqs-customer --profile pqs-leasing-company
-endif
+DOCKER_COMPOSE_PROFILES += --profile pqs-car-dealer --profile pqs-customer --profile pqs-leasing-company
 ifeq ($(PQS_SV_PROFILE),on)
   DOCKER_COMPOSE_PROFILES += --profile pqs-sv
 endif
@@ -334,10 +315,6 @@ integration-test: docker-available ## Run integration tests
 		echo "To run the integration tests Quickstart must be started in test mode. Please run \"make setup\" and enable TEST_MODE when prompted"; \
 		exit 1; \
 	fi
-	@if [ "$(AUTH_MODE)" = "shared-secret" ]; then \
-		echo "Integration tests supported only for AUTH_MODE=oauth2."; \
-		exit 1; \
-	fi
 	@cd integration-test && \
 	npm install && \
 	npx playwright test
@@ -417,7 +394,6 @@ ifeq ($(CI),true)
 .PHONY: ci-create-env-local
 ci-create-env-local:
 	echo "OBSERVABILITY_ENABLED=true" > .env.local
-	echo "AUTH_MODE=oauth2" >> .env.local
 	echo "PARTY_HINT=demo-circleci-1" >> .env.local
 	echo "TEST_MODE=on" >> .env.local
 

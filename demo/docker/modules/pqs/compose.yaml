@@ -3,15 +3,15 @@
 ---
 x-vars:
   car-dealer-pqs-env: &car-dealer-pqs-env
-    path: ${MODULES_DIR}/pqs/env/car-dealer/${PQS_CAR_DEALER_PROFILE}/${AUTH_MODE}.env
+    path: ${MODULES_DIR}/pqs/env/car-dealer/${PQS_CAR_DEALER_PROFILE}.env
     required: false
 
   customer-pqs-env: &customer-pqs-env
-    path: ${MODULES_DIR}/pqs/env/customer/${PQS_CUSTOMER_PROFILE}/${AUTH_MODE}.env
+    path: ${MODULES_DIR}/pqs/env/customer/${PQS_CUSTOMER_PROFILE}.env
     required: false
 
   leasing-company-pqs-env: &leasing-company-pqs-env
-    path: ${MODULES_DIR}/pqs/env/leasing-company/${PQS_LEASING_COMPANY_PROFILE}/${AUTH_MODE}.env
+    path: ${MODULES_DIR}/pqs/env/leasing-company/${PQS_LEASING_COMPANY_PROFILE}.env
     required: false
 
   sv-pqs-env: &sv-pqs-env
@@ -19,15 +19,15 @@ x-vars:
     required: false
 
   car-dealer-pqs-onboarding-env: &car-dealer-pqs-onboarding-env
-    path: ${MODULES_DIR}/pqs/onboarding/car-dealer/${PQS_CAR_DEALER_PROFILE}/${AUTH_MODE}.env
+    path: ${MODULES_DIR}/pqs/onboarding/car-dealer/${PQS_CAR_DEALER_PROFILE}.env
     required: false
 
   customer-pqs-onboarding-env: &customer-pqs-onboarding-env
-    path: ${MODULES_DIR}/pqs/onboarding/customer/${PQS_CUSTOMER_PROFILE}/${AUTH_MODE}.env
+    path: ${MODULES_DIR}/pqs/onboarding/customer/${PQS_CUSTOMER_PROFILE}.env
     required: false
 
   leasing-company-pqs-onboarding-env: &leasing-company-pqs-onboarding-env
-    path: ${MODULES_DIR}/pqs/onboarding/leasing-company/${PQS_LEASING_COMPANY_PROFILE}/${AUTH_MODE}.env
+    path: ${MODULES_DIR}/pqs/onboarding/leasing-company/${PQS_LEASING_COMPANY_PROFILE}.env
     required: false
 
 volumes:

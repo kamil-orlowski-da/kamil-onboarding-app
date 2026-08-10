@@ -38,14 +38,12 @@ onboard() {
 
   BACKEND_ENV="${BACKEND_ENV}  export ${org}_PARTY=${party}
 "
-  # In oauth2 mode the backend mints its own token from the client credentials in
-  # application-oauth2.yml, so there is nothing to hand over here.
-  if [ "$AUTH_MODE" != "oauth2" ]; then
-    local token
-    token=$(generate_jwt "$userName" "$audience")
-    BACKEND_ENV="${BACKEND_ENV}  export ${org}_BACKEND_USER_TOKEN=${token}
+  # The credential the backend presents to this participant. Not application
+  # authentication -- there is none -- and the only token in the system now.
+  local token
+  token=$(generate_jwt "$userName" "$audience")
+  BACKEND_ENV="${BACKEND_ENV}  export ${org}_BACKEND_USER_TOKEN=${token}
 "
-  fi
 }
 
 if [ "$CAR_DEALER_PROFILE" == "on" ]; then
@@ -57,21 +55,18 @@ if [ "$CAR_DEALER_PROFILE" == "on" ]; then
 "
 fi
 
-# The other two are shared-secret only: neither has a Keycloak realm, so in oauth2 mode their
-# stacks are down and there is nothing to onboard. The backend drops any party whose id is
-# blank, so it simply runs single-party there, exactly as it did before the split.
-if [ "$AUTH_MODE" != "oauth2" ]; then
-  if [ "$CUSTOMER_PROFILE" == "on" ]; then
-    onboard CUSTOMER 2 "$CUSTOMER_PARTICIPANT_ADMIN_TOKEN" "$CUSTOMER_PARTY" \
-      "$AUTH_CUSTOMER_BACKEND_USER_NAME" "$AUTH_CUSTOMER_BACKEND_USER_NAME" \
-      "$AUTH_CUSTOMER_AUDIENCE"
-  fi
+# Each organisation is onboarded only if its stack is up. The backend drops any party whose
+# id is blank, so a deployment running one or two of the three simply serves that many doors.
+if [ "$CUSTOMER_PROFILE" == "on" ]; then
+  onboard CUSTOMER 2 "$CUSTOMER_PARTICIPANT_ADMIN_TOKEN" "$CUSTOMER_PARTY" \
+    "$AUTH_CUSTOMER_BACKEND_USER_NAME" "$AUTH_CUSTOMER_BACKEND_USER_NAME" \
+    "$AUTH_CUSTOMER_AUDIENCE"
+fi
 
-  if [ "$LEASING_COMPANY_PROFILE" == "on" ]; then
-    onboard LEASING_COMPANY 5 "$LEASING_COMPANY_PARTICIPANT_ADMIN_TOKEN" "$LEASING_COMPANY_PARTY" \
-      "$AUTH_LEASING_COMPANY_BACKEND_USER_NAME" "$AUTH_LEASING_COMPANY_BACKEND_USER_NAME" \
-      "$AUTH_LEASING_COMPANY_AUDIENCE"
-  fi
+if [ "$LEASING_COMPANY_PROFILE" == "on" ]; then
+  onboard LEASING_COMPANY 5 "$LEASING_COMPANY_PARTICIPANT_ADMIN_TOKEN" "$LEASING_COMPANY_PARTY" \
+    "$AUTH_LEASING_COMPANY_BACKEND_USER_NAME" "$AUTH_LEASING_COMPANY_BACKEND_USER_NAME" \
+    "$AUTH_LEASING_COMPANY_AUDIENCE"
 fi
 
 share_file "backend-service/on/backend-service.sh" <<EOF

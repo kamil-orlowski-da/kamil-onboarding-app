@@ -7,7 +7,7 @@ import java.io.File
 
 open class ConfigureProfilesTask : DefaultTask() {
 
-    enum class OptionType { BOOLEAN, PARTY_HINT, AUTH_MODE, TEST_MODE }
+    enum class OptionType { BOOLEAN, PARTY_HINT, TEST_MODE }
 
     data class Option(
         val promptText: String,
@@ -25,7 +25,6 @@ open class ConfigureProfilesTask : DefaultTask() {
     fun configure() {
         val options = listOf(
             Option("Enable Observability", "OBSERVABILITY_ENABLED", OptionType.BOOLEAN),
-            Option("Enable OAUTH2", "AUTH_MODE", OptionType.AUTH_MODE),
             Option(
                 "Specify a party hint (this will identify the participant in the network)",
                 "PARTY_HINT",
@@ -40,16 +39,6 @@ open class ConfigureProfilesTask : DefaultTask() {
                     val boolValue = promptForBoolean(option.promptText, default = true)
                     option.value = boolValue.toString()
                     println("  ${option.envVarName} set to '$boolValue'.\n")
-                }
-
-                OptionType.AUTH_MODE -> {
-                    val boolValue = promptForBoolean(option.promptText, default = true)
-                    option.value = if (boolValue) {
-                        "oauth2"
-                    } else {
-                        "shared-secret"
-                    }
-                    println("  ${option.envVarName} set to '${option.value}'.\n")
                 }
 
                 OptionType.PARTY_HINT -> {
@@ -69,10 +58,9 @@ open class ConfigureProfilesTask : DefaultTask() {
                     if (boolValue)
                         println (
                             """
-                            CAUTION: Not intended for use in production environments.
-                            Activates the test profile in the backend service.
-                            When enabled, party ID resolution is derived from the JWT token's party_id claim, overriding the tenant registration's party ID.
-                            This feature is designed for testing purposes to generate a unique Customer party for each test run and ensure isolation.                            
+                            Writes the party ids and ports the Playwright suite needs into
+                            integration-test/.generated.env. The backend behaves identically
+                            either way; only the test fixtures read this.
                             """.trimIndent()
                         )
                 }
