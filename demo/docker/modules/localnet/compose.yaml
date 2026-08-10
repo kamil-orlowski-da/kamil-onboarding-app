@@ -214,48 +214,6 @@ services:
       - swagger-ui
 
   ###############################################################################################################
-  ### Application User
-  ###############################################################################################################
-  ans-web-ui-customer:
-    image: "${IMAGE_REPO}ans-web-ui:${IMAGE_TAG}"
-    container_name: ans-web-ui-customer
-    env_file:
-      - ${LOCALNET_ENV_DIR}/common.env
-      - *customer-auth-env
-    environment:
-      - SPLICE_APP_WALLET_REDIRECT=http://wallet.localhost:${CUSTOMER_UI_PORT}
-    profiles:
-      - customer
-
-  ###############################################################################################################
-  ### Application Provider
-  ###############################################################################################################
-  ans-web-ui-car-dealer:
-    image: "${IMAGE_REPO}ans-web-ui:${IMAGE_TAG}"
-    container_name: ans-web-ui-car-dealer
-    env_file:
-      - ${LOCALNET_ENV_DIR}/common.env
-      - *car-dealer-auth-env
-    environment:
-      - SPLICE_APP_WALLET_REDIRECT=http://wallet.localhost:${CAR_DEALER_UI_PORT}
-    profiles:
-      - car-dealer
-
-  ###############################################################################################################
-  ### Leasing Company
-  ###############################################################################################################
-  ans-web-ui-leasing-company:
-    image: "${IMAGE_REPO}ans-web-ui:${IMAGE_TAG}"
-    container_name: ans-web-ui-leasing-company
-    env_file:
-      - ${LOCALNET_ENV_DIR}/common.env
-      - *leasing-company-auth-env
-    environment:
-      - SPLICE_APP_WALLET_REDIRECT=http://wallet.localhost:${LEASING_COMPANY_UI_PORT}
-    profiles:
-      - leasing-company
-
-  ###############################################################################################################
   ### SUPER VALIDATOR
   ###############################################################################################################
   sv-web-ui:

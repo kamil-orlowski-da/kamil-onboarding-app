@@ -48,6 +48,5 @@ services:
     logging: *default-logging
     environment:
       - *canton-metrics-config
-  ans-web-ui-leasing-company: *set-default-logging
   sv-web-ui: *set-default-logging
   scan-web-ui: *set-default-logging

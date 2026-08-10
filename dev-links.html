@@ -85,10 +85,10 @@
     Each has a Canton participant of its own. All <code>*.localhost</code> names resolve to 127.0.0.1.
   </p>
   <p class="legend">
-    One port per organisation, several hostnames on it &mdash; <code>ans.</code>,
+    One port per organisation, several hostnames on it &mdash; the organisation's own name,
     <code>json-ledger-api.</code> and <code>grpc-ledger-api.</code> all answer on the same number, and
-    nginx routes by the name you asked for. So <code>ans.localhost:2000</code> and
-    <code>ans.localhost:5000</code> are two different name services, not one served twice.
+    nginx routes by the name you asked for. So <code>json-ledger-api.localhost:2000</code> and
+    <code>json-ledger-api.localhost:5000</code> are two different participants, not one served twice.
   </p>
 
   <h2>The application</h2>
@@ -119,11 +119,6 @@
       <div class="url">car-dealer.localhost:3000</div>
       <div class="desc">The React frontend, served by nginx from <code>frontend/dist</code>. Rebuilt by <code>./dev.sh</code>. Bare <code>localhost:3000</code> redirects here.</div>
     </a>
-    <a class="card" href="http://ans.localhost:3000">
-      <div class="name"><span class="dot"></span>Name service</div>
-      <div class="url">ans.localhost:3000</div>
-      <div class="desc">Register a human-readable name for the car-dealer party.</div>
-    </a>
     <a class="card" href="http://json-ledger-api.localhost:3000/v2/version">
       <div class="name"><span class="dot"></span>Ledger API<span class="tag">JSON</span></div>
       <div class="url">json-ledger-api.localhost:3000</div>
@@ -138,11 +133,6 @@
       <div class="url">customer.localhost:2000</div>
       <div class="desc">The same app on the customer's port. Use a second browser profile to be two parties at once &mdash; the session cookie is per origin, so this one is genuinely separate.</div>
     </a>
-    <a class="card" href="http://ans.localhost:2000">
-      <div class="name"><span class="dot"></span>Name service</div>
-      <div class="url">ans.localhost:2000</div>
-      <div class="desc">Register a human-readable name for the customer party.</div>
-    </a>
     <a class="card" href="http://json-ledger-api.localhost:2000/v2/version">
       <div class="name"><span class="dot"></span>Ledger API<span class="tag">JSON</span></div>
       <div class="url">json-ledger-api.localhost:2000</div>
@@ -156,11 +146,6 @@
       <div class="name"><span class="dot"></span>App UI<span class="tag">the leasing company</span></div>
       <div class="url">leasing-company.localhost:5000</div>
       <div class="desc">The same app on the leasing company's port. Bare <code>localhost:5000</code> redirects here &mdash; it used to be the wallet's, and was freed when the wallet UIs came out.</div>
-    </a>
-    <a class="card" href="http://ans.localhost:5000">
-      <div class="name"><span class="dot"></span>Name service</div>
-      <div class="url">ans.localhost:5000</div>
-      <div class="desc">Register a human-readable name for the leasing-company party.</div>
     </a>
     <a class="card" href="http://json-ledger-api.localhost:5000/v2/version">
       <div class="name"><span class="dot"></span>Ledger API<span class="tag">JSON</span></div>

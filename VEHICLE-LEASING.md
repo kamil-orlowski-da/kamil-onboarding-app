@@ -22,7 +22,7 @@ drawn as sequence diagrams in [QUICKSTART-FLOWS.md](QUICKSTART-FLOWS.md).
 
 | Where | What |
 | --- | --- |
-| `demo/docker/modules/localnet/` | A third organisation: the `leasing-company` participant, validator and ANS UI on port prefix `5`. `app-provider` and `app-user` renamed to `car-dealer` and `customer`. The four Splice wallet UIs removed — nothing in the demo settles a payment, so they were a gigabyte of RAM serving a screen the walk-through never opens |
+| `demo/docker/modules/localnet/` | A third organisation: the `leasing-company` participant and validator on port prefix `5`. `app-provider` and `app-user` renamed to `car-dealer` and `customer`. The four wallet UIs and three ANS UIs removed — nothing in the demo settles a payment or resolves a name, so they were seven containers serving screens the walk-through never opens |
 | `demo/common/openapi.yaml` | `Parties` tag: `GET /actors` and `GET /actors/current`; the `Role`/`Actor` schemas |
 | `demo/backend/.../config/LeasingParties.java` | The three organisations and how to reach each: party, token, ledger port, PQS database |
 | `demo/backend/.../ledger/LedgerApi.java` | One gRPC channel per participant, chosen by the acting party |
@@ -116,7 +116,9 @@ One door per organisation, and the door is who you are:
 
 Bare `localhost` on any of the three ports redirects to that port's door, so `localhost:2000`
 lands on `customer.localhost:2000`. Only 3000 used to do this; 2000 and 5000 were the
-customer's and the leasing company's wallet UIs.
+customer's and the leasing company's wallet UIs. What is left on those ports besides the app
+is the participant's own API — `json-ledger-api.`, `grpc-ledger-api.` and the deprecated
+`canton.`.
 
 The three doors lead to the same place — one frontend bundle, one backend on 8080 — and the
 hostname is the only thing that picks who you are. Open two of them in one browser and you
@@ -146,8 +148,8 @@ sent under that name — a tab at the customer's door cannot claim to be the dea
 
 ## One backend, three participants
 
-Each organisation gets a full LocalNet stack — participant node, Splice validator, ANS UI, its
-own databases, its own port prefix — because that is the unit cn-quickstart models. A party is
+Each organisation gets a full LocalNet stack — participant node, Splice validator, its own
+databases, its own port prefix — because that is the unit cn-quickstart models. A party is
 created by its own validator from a `validator-party-hint` and lives on exactly one node, so
 this is what makes the three of them genuinely separate rather than three labels over one
 ledger.
