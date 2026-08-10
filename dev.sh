@@ -340,6 +340,7 @@ fi
 
 RESTARTED=()
 UNCHANGED=()
+FILLED_IN=0
 
 if [[ $MODE == full ]]; then
     if [[ $DO_BUILD -eq 1 ]]; then
@@ -386,13 +387,15 @@ else
     [[ $daml_changed     -eq 1 ]] && note "the DAR changed"         || UNCHANGED+=("daml")
 
     # Containers that are broken regardless of whether their inputs moved. A one-shot
-    # sitting at exit 0 is finished, not broken, so only non-zero exits and failed health
-    # checks count.
+    # sitting at exit 0 is finished, not broken, so only non-zero exits, failed health
+    # checks and crash loops count. A crash-looping container never reports "Exited":
+    # Docker keeps it at "Restarting (1) 5 seconds ago", which is why it needs its own
+    # pattern rather than falling out of the exit-code one.
     BROKEN=()
     while IFS= read -r svc; do [[ -n "$svc" ]] && BROKEN+=("$svc"); done < <(
         docker ps -a --filter "label=com.docker.compose.project=$PROJECT" \
             --format '{{.Label "com.docker.compose.service"}}|{{.Status}}' 2>/dev/null \
-            | grep -E '\|(Exited \([1-9][0-9]*\)|.*\(unhealthy\))' | cut -d'|' -f1 | sort -u
+            | grep -E '\|(Exited \([1-9][0-9]*\)|Restarting|.*\(unhealthy\))' | cut -d'|' -f1 | sort -u
     )
     [[ ${#BROKEN[@]} -gt 0 ]] && note "unhealthy or crashed: ${BROKEN[*]}"
 
@@ -426,13 +429,29 @@ else
         RESTARTED+=("$svc")
     done
 
+    # Containers that exist but are not running. `compose up` leaves a container in
+    # Created when a dependency never went healthy, and `docker compose ps` does not list
+    # those -- so a run that only looks at what is up calls a half-down stack fine. A
+    # one-shot sitting at exit 0 is finished rather than down, and is not counted.
+    DOWN=()
+    while IFS= read -r svc; do [[ -n "$svc" ]] && DOWN+=("$svc"); done < <(
+        docker ps -a --filter "label=com.docker.compose.project=$PROJECT" \
+            --format '{{.Label "com.docker.compose.service"}}|{{.State}}|{{.Status}}' 2>/dev/null \
+            | grep -vE '\|running\||\|Exited \(0\)' | cut -d'|' -f1 | sort -u
+    )
+
     # Brings up anything absent without disturbing what is already running: `up -d
-    # --no-recreate` starts missing containers and leaves existing ones alone.
-    if [[ ${#RESTARTED[@]} -eq 0 ]]; then
+    # --no-recreate` starts missing containers and leaves existing ones alone. Driven by
+    # what is down as well as by what this run restarted, because the two are independent:
+    # the ordinary way to arrive here with nothing rebuilt is a previous run that got part
+    # of the way up.
+    if [[ ${#RESTARTED[@]} -eq 0 && ${#DOWN[@]} -eq 0 ]]; then
         say "Nothing changed -- leaving the stack running"
     else
+        [[ ${#DOWN[@]} -gt 0 ]] && note "not running: ${DOWN[*]}"
         say "Filling in anything not running"
         run make -C "$DEMO" -o build start || die "start failed"
+        FILLED_IN=1
     fi
 fi
 
@@ -442,6 +461,7 @@ fi
 
 wait_for_stack() {
     local started=$SECONDS deadline=$((SECONDS + WAIT_SECONDS)) ticks=0 broken state running
+    local looping name status count
 
     say "Waiting for the stack to come up (timeout ${WAIT_SECONDS}s)"
     note "ready means splice-onboarding is healthy and backend-service is running: all three participants onboarded"
@@ -454,6 +474,25 @@ wait_for_stack() {
         if [[ -n "$broken" ]]; then
             [[ $TTY -eq 1 ]] && printf '\n'
             printf '%s\n' "$broken" | sed 's/^/    /'
+            return 1
+        fi
+
+        # A container Docker keeps restarting never reports "Exited", so the check above
+        # cannot see it and the loop would wait out the whole timeout on something that
+        # will never come up -- which is what a bad config file looks like from here.
+        # Three attempts is past anything transient; the status line is only inspected for
+        # the containers already claiming to restart, so this costs nothing in the normal
+        # case.
+        looping=''
+        while IFS='|' read -r name status; do
+            [[ -n "$name" ]] || continue
+            count="$(docker inspect -f '{{.RestartCount}}' "$name" 2>/dev/null)"
+            [[ "${count:-0}" -ge 3 ]] && looping+="    $name  $status, ${count} restarts"$'\n'
+        done < <(docker ps -a --filter "label=com.docker.compose.project=$PROJECT" \
+                     --format '{{.Names}}|{{.Status}}' 2>/dev/null | grep 'Restarting')
+        if [[ -n "$looping" ]]; then
+            [[ $TTY -eq 1 ]] && printf '\n'
+            printf '%s' "$looping"
             return 1
         fi
 
@@ -484,14 +523,17 @@ wait_for_stack() {
 }
 
 READY=1
-if [[ ${#RESTARTED[@]} -eq 0 && $MODE == incremental ]]; then
-    # Nothing was touched, so whatever state the stack was in, it is still in.
+if [[ ${#RESTARTED[@]} -eq 0 && $FILLED_IN -eq 0 && $MODE == incremental ]]; then
+    # Nothing was touched and nothing was down, so whatever state the stack was in, it is
+    # still in. Anything that had to be started is waited for like any other change --
+    # claiming readiness for containers this run only just brought up is how a half-started
+    # stack gets reported as up.
     READY=0
 elif [[ $DO_WAIT -eq 1 && $DRY_RUN -eq 0 ]]; then
     wait_for_stack
     case $? in
         0) READY=0 ;;
-        1) printf '\n%sA container exited with an error.%s Logs: cd demo && make logs\n' \
+        1) printf '\n%sA container failed to stay up.%s Logs: cd demo && make logs\n' \
                "$RED" "$RESET" >&2 ;;
         2) warn "not ready after ${WAIT_SECONDS}s; the stack may still be bootstrapping"
            note "follow it with: cd demo && make tail" ;;
@@ -519,7 +561,9 @@ run make -C "$DEMO" status
 if [[ $DRY_RUN -eq 1 ]]; then
     printf '\n%sDry run complete -- nothing was stopped, built or started.%s\n' "$DIM" "$RESET"
 elif [[ $READY -eq 0 ]]; then
-    if [[ ${#RESTARTED[@]} -eq 0 ]]; then
+    if [[ ${#RESTARTED[@]} -eq 0 && $FILLED_IN -eq 1 ]]; then
+        printf '\n%sStack is up.%s started what was down; nothing needed rebuilding.\n' "$GREEN" "$RESET"
+    elif [[ ${#RESTARTED[@]} -eq 0 ]]; then
         printf '\n%sStack is up; nothing needed restarting.%s\n' "$GREEN" "$RESET"
     else
         printf '\n%sStack is up.%s restarted: %s\n' "$GREEN" "$RESET" "${RESTARTED[*]}"

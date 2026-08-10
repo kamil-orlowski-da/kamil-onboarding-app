@@ -84,28 +84,40 @@
     &middot; <code>4xxx</code> Super Validator &middot; <code>5xxx</code> Leasing Company.
     Each has a Canton participant of its own. All <code>*.localhost</code> names resolve to 127.0.0.1.
   </p>
+  <p class="legend">
+    One port per organisation, several hostnames on it &mdash; <code>wallet.</code>, <code>ans.</code>,
+    <code>json-ledger-api.</code> and <code>grpc-ledger-api.</code> all answer on the same number, and
+    nginx routes by the name you asked for. So <code>wallet.localhost:2000</code> and
+    <code>wallet.localhost:5000</code> are two different wallets, not one served twice.
+  </p>
 
   <h2>The application</h2>
+  <p class="legend">
+    The app has a door on each organisation's port &mdash; listed with that organisation below.
+    All three lead to the same place: one frontend bundle, one backend on <code>8080</code>.
+    <strong>The hostname does not pick who you are</strong>; the login does. Signing in as
+    <code>customer</code> at <code>car-dealer.localhost:3000</code> makes you the customer.
+  </p>
   <div class="grid">
-    <a class="card" href="http://car-dealer.localhost:3000">
-      <div class="name"><span class="dot"></span>App UI</div>
-      <div class="url">car-dealer.localhost:3000</div>
-      <div class="desc">The React frontend, served by nginx from <code>frontend/dist</code>. Rebuilt by <code>./dev.sh</code>.</div>
-    </a>
     <a class="card" href="http://car-dealer.localhost:5173">
       <div class="name"><span class="dot"></span>Vite dev server<span class="tag">./dev.sh --vite</span></div>
       <div class="url">car-dealer.localhost:5173</div>
       <div class="desc">Same app with hot reload, proxying <code>/api</code> to the backend. Only up while Vite runs.</div>
     </a>
-    <a class="card" href="http://localhost:3975/v2/version">
-      <div class="name"><span class="dot"></span>Ledger JSON API<span class="tag">3xxx</span></div>
-      <div class="url">localhost:3975</div>
-      <div class="desc">Canton HTTP Ledger API for the car dealer's participant &mdash; query contracts and submit commands without gRPC. The other two answer on <code>2975</code> and <code>5975</code>.</div>
+    <a class="card" href="http://localhost:8080/actors">
+      <div class="name"><span class="dot"></span>Backend<span class="tag">no login needed</span></div>
+      <div class="url">localhost:8080/actors</div>
+      <div class="desc">The one backend behind all three organisations. <code>/actors</code> is the only open endpoint &mdash; it lists the three parties with their real ids. Everything else needs a session.</div>
     </a>
   </div>
 
   <h2>Car Dealer &mdash; 3xxx</h2>
   <div class="grid">
+    <a class="card" href="http://car-dealer.localhost:3000">
+      <div class="name"><span class="dot"></span>App UI<span class="tag">log in as dealer</span></div>
+      <div class="url">car-dealer.localhost:3000</div>
+      <div class="desc">The React frontend, served by nginx from <code>frontend/dist</code>. Rebuilt by <code>./dev.sh</code>. Bare <code>localhost:3000</code> redirects here.</div>
+    </a>
     <a class="card" href="http://wallet.localhost:3000">
       <div class="name"><span class="dot"></span>Wallet</div>
       <div class="url">wallet.localhost:3000</div>
@@ -116,10 +128,20 @@
       <div class="url">ans.localhost:3000</div>
       <div class="desc">Register a human-readable name for the car-dealer party.</div>
     </a>
+    <a class="card" href="http://json-ledger-api.localhost:3000/v2/version">
+      <div class="name"><span class="dot"></span>Ledger API<span class="tag">JSON</span></div>
+      <div class="url">json-ledger-api.localhost:3000</div>
+      <div class="desc">The car dealer's own participant &mdash; query contracts and submit commands without gRPC. Spec at <code>/docs/openapi</code>; gRPC on <code>grpc-ledger-api.localhost:3000</code>. Also reachable directly on <code>localhost:3975</code>.</div>
+    </a>
   </div>
 
   <h2>Customer &mdash; 2xxx</h2>
   <div class="grid">
+    <a class="card" href="http://customer.localhost:2000">
+      <div class="name"><span class="dot"></span>App UI<span class="tag">log in as customer</span></div>
+      <div class="url">customer.localhost:2000</div>
+      <div class="desc">The same app on the customer's port. Use a second browser profile to be two parties at once &mdash; the session cookie is per origin, so this one is genuinely separate.</div>
+    </a>
     <a class="card" href="http://wallet.localhost:2000">
       <div class="name"><span class="dot"></span>Wallet</div>
       <div class="url">wallet.localhost:2000</div>
@@ -130,10 +152,20 @@
       <div class="url">ans.localhost:2000</div>
       <div class="desc">Register a human-readable name for the customer party.</div>
     </a>
+    <a class="card" href="http://json-ledger-api.localhost:2000/v2/version">
+      <div class="name"><span class="dot"></span>Ledger API<span class="tag">JSON</span></div>
+      <div class="url">json-ledger-api.localhost:2000</div>
+      <div class="desc">The customer's own participant, and the place to see the split for yourself: a car the dealer created is on <code>3000</code> and simply is not here. Also on <code>localhost:2975</code>.</div>
+    </a>
   </div>
 
   <h2>Leasing Company &mdash; 5xxx</h2>
   <div class="grid">
+    <a class="card" href="http://leasing-company.localhost:5000">
+      <div class="name"><span class="dot"></span>App UI<span class="tag">log in as leasing</span></div>
+      <div class="url">leasing-company.localhost:5000</div>
+      <div class="desc">The same app on the leasing company's port. Bare <code>localhost:5000</code> is the wallet, not this &mdash; LocalNet claimed it first, so the app needs the full name.</div>
+    </a>
     <a class="card" href="http://wallet.localhost:5000">
       <div class="name"><span class="dot"></span>Wallet</div>
       <div class="url">wallet.localhost:5000</div>
@@ -143,6 +175,11 @@
       <div class="name"><span class="dot"></span>Name service</div>
       <div class="url">ans.localhost:5000</div>
       <div class="desc">Register a human-readable name for the leasing-company party.</div>
+    </a>
+    <a class="card" href="http://json-ledger-api.localhost:5000/v2/version">
+      <div class="name"><span class="dot"></span>Ledger API<span class="tag">JSON</span></div>
+      <div class="url">json-ledger-api.localhost:5000</div>
+      <div class="desc">The leasing company's own participant. Empty until the lease workflow gives it something to be a stakeholder on. Also on <code>localhost:5975</code>.</div>
     </a>
   </div>
 
@@ -162,6 +199,11 @@
       <div class="name"><span class="dot"></span>SV wallet</div>
       <div class="url">wallet.localhost:4000</div>
       <div class="desc">The Super Validator's own wallet. Source of coin when you need to fund a party.</div>
+    </a>
+    <a class="card" href="http://canton.localhost:4000/docs/openapi">
+      <div class="name"><span class="dot"></span>Ledger API<span class="tag">JSON</span></div>
+      <div class="url">canton.localhost:4000</div>
+      <div class="desc">The SV's participant. On a different hostname from the other three, which is upstream's inconsistency, not ours. Also on <code>localhost:4975</code>.</div>
     </a>
   </div>
 

@@ -10,6 +10,9 @@ fi
 if [ "$CAR_DEALER_PROFILE" = "on" ]; then
   curl -f "http://localhost:3${VALIDATOR_ADMIN_API_PORT_SUFFIX}/api/validator/readyz"
 fi
+if [ "$LEASING_COMPANY_PROFILE" = "on" ]; then
+  curl -f "http://localhost:5${VALIDATOR_ADMIN_API_PORT_SUFFIX}/api/validator/readyz"
+fi
 if [ "$SV_PROFILE" = "on" ]; then
   curl -f "http://localhost:4${VALIDATOR_ADMIN_API_PORT_SUFFIX}/api/validator/readyz"
   curl -f http://localhost:5012/api/scan/readyz

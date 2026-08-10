@@ -93,13 +93,20 @@ Then <http://car-dealer.localhost:3000>, or `make start-vite-dev` for the fronte
 hot reload on port 5173. **Parties** is in the nav — and stays there when logged out, which
 is deliberate (see below).
 
-Three logins, one per organisation, and the login is what picks the party:
+Three logins, one per organisation, each with a door on its own port:
 
-| Log in as | Acts as | Participant | Wallet |
-| --- | --- | --- | --- |
-| `dealer` | the car dealer | `3901` | <http://wallet.localhost:3000> |
-| `customer` | the customer | `2901` | <http://wallet.localhost:2000> |
-| `leasing` | the leasing company | `5901` | <http://wallet.localhost:5000> |
+| Log in as | Acts as | App | Participant | Wallet |
+| --- | --- | --- | --- | --- |
+| `dealer` | the car dealer | <http://car-dealer.localhost:3000> | `3901` | <http://wallet.localhost:3000> |
+| `customer` | the customer | <http://customer.localhost:2000> | `2901` | <http://wallet.localhost:2000> |
+| `leasing` | the leasing company | <http://leasing-company.localhost:5000> | `5901` | <http://wallet.localhost:5000> |
+
+The three doors lead to the same place — one frontend bundle, one backend on 8080 — and the
+hostname does not pick who you are. **The login does**, through the tenant its username
+belongs to, so signing in as `customer` at the car dealer's address makes you the customer.
+What the ports buy you is a separate origin per organisation, which means a separate session
+cookie: open two of them in one browser and you really are two parties at once, rather than
+logging one out by logging the other in.
 
 Log in as each in turn and the **Parties** screen marks a different row as you, `/user`
 reports a different party, and the wallet link points at a different organisation's UI port.

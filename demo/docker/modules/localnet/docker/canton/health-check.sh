@@ -19,6 +19,9 @@ fi
 if [ "$CAR_DEALER_PROFILE" = "on" ]; then
   check "3${CANTON_HTTP_HEALTHCHECK_PORT_SUFFIX}"
 fi
+if [ "$LEASING_COMPANY_PROFILE" = "on" ]; then
+  check "5${CANTON_HTTP_HEALTHCHECK_PORT_SUFFIX}"
+fi
 if [ "$SV_PROFILE" = "on" ]; then
   check "4${CANTON_HTTP_HEALTHCHECK_PORT_SUFFIX}"
 fi
