@@ -48,10 +48,6 @@ services:
     logging: *default-logging
     environment:
       - *canton-metrics-config
-  wallet-web-ui-customer: *set-default-logging
-  wallet-web-ui-car-dealer: *set-default-logging
-  wallet-web-ui-leasing-company: *set-default-logging
   ans-web-ui-leasing-company: *set-default-logging
-  wallet-web-ui-sv: *set-default-logging
   sv-web-ui: *set-default-logging
   scan-web-ui: *set-default-logging

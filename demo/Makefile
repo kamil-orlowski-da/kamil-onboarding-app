@@ -420,15 +420,9 @@ run-command:
 $(eval $(call open-url-target,open-app-ui,http://car-dealer.localhost:3000))
 # open-observe: ## Open the Grafana UI in the active browser
 $(eval $(call open-url-target,open-observe,http://localhost:3030))
-# open-sv-wallet: ## Open the Super Validator wallet UI in the active browser
-$(eval $(call open-url-target,open-sv-wallet,http://wallet.localhost:4000))
 # open-sv-interface: ## Open the Super Validator interface UI in the active browser
 $(eval $(call open-url-target,open-sv-interface,http://sv.localhost:4000))
 # open-sv-scan: ## Open the Super Validator Scan UI in the active browser
 $(eval $(call open-url-target,open-sv-scan,http://scan.localhost:4000))
-# open-customer-wallet: ## Open the Customer wallet UI in the active browser
-$(eval $(call open-url-target,open-customer-wallet,http://wallet.localhost:2000))
-# open-leasing-company-wallet: ## Open the Leasing Company wallet UI in the active browser
-$(eval $(call open-url-target,open-leasing-company-wallet,http://wallet.localhost:5000))
 # open-swagger-ui: ## Open Swagger UI to view Canton JSON API V2 Open API in the active browser
 $(eval $(call open-url-target,open-swagger-ui,http://localhost:9090))

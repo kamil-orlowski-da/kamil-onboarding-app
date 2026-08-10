@@ -118,14 +118,6 @@ After starting the application with `make start` you can access the following UI
   - **URL**: [http://app-provider.localhost:3000](http://app-provider.localhost:3000)
   - **Description**: The main web interface of the application.
 
-- **App user wallet UI**
-  - **URL**: [http://wallet.localhost:2000](http://wallet.localhost:2000)
-  - **Description**: Interface for managing user wallets.
-
-- **App provider wallet UI**
-  - **URL**: [http://wallet.localhost:3000](http://wallet.localhost:3000)
-  - **Description**: Interface for managing user wallets.
-
 ### Super Validator UIs (if LocalNet enabled via `make setup`)
 
 - **Super Validator web UI**
@@ -252,7 +244,7 @@ The `AppUser` organization is registered on the Quickstart startup by calling th
 
 | Service | Port | URL Pattern | Description |
 |---------|------|-------------|-------------|
-| App User UI | 2000 | `*.localhost:2000` | App User wallet & ANS interfaces |
+| App User UI | 2000 | `*.localhost:2000` | App User ANS interface |
 | App Provider UI | 3000 | `*.localhost:3000` | App Provider & application frontend |
 | SV UI | 4000 | `*.localhost:4000` | Super Validator, Scan & SV web UIs |
 | Swagger UI: External | 9090 | `localhost:9090` | API documentation browser (host access) |
@@ -348,9 +340,7 @@ Quickstart uses a port suffix scheme for participant/validator services:
 
 | URL | Port | Service |
 |-----|------|---------|
-| http://wallet.localhost:2000 | 2000 | App User Wallet UI |
 | http://ans.localhost:2000 | 2000 | App User ANS UI |
-| http://wallet.localhost:3000 | 3000 | App Provider Wallet UI |
 | http://ans.localhost:3000 | 3000 | App Provider ANS UI |
 | http://app-provider.localhost:3000 | 3000 | Application Frontend |
 | http://sv.localhost:4000 | 4000 | SV Web UI |

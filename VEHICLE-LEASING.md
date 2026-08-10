@@ -22,7 +22,7 @@ drawn as sequence diagrams in [QUICKSTART-FLOWS.md](QUICKSTART-FLOWS.md).
 
 | Where | What |
 | --- | --- |
-| `demo/docker/modules/localnet/` | A third organisation: the `leasing-company` participant, validator, wallet and ANS UIs on port prefix `5`. `app-provider` and `app-user` renamed to `car-dealer` and `customer` |
+| `demo/docker/modules/localnet/` | A third organisation: the `leasing-company` participant, validator and ANS UI on port prefix `5`. `app-provider` and `app-user` renamed to `car-dealer` and `customer`. The four Splice wallet UIs removed — nothing in the demo settles a payment, so they were a gigabyte of RAM serving a screen the walk-through never opens |
 | `demo/common/openapi.yaml` | `Parties` tag: `GET /actors` and `GET /actors/current`; the `Role`/`Actor` schemas |
 | `demo/backend/.../config/LeasingParties.java` | The three organisations and how to reach each: party, token, ledger port, PQS database |
 | `demo/backend/.../ledger/LedgerApi.java` | One gRPC channel per participant, chosen by the acting party |
@@ -108,11 +108,15 @@ immediately.
 
 One door per organisation, and the door is who you are:
 
-| Open | You are | Participant | Wallet |
-| --- | --- | --- | --- |
-| <http://car-dealer.localhost:3000> | the car dealer | `3901` | <http://wallet.localhost:3000> |
-| <http://customer.localhost:2000> | the customer | `2901` | <http://wallet.localhost:2000> |
-| <http://leasing-company.localhost:5000> | the leasing company | `5901` | <http://wallet.localhost:5000> |
+| Open | You are | Participant |
+| --- | --- | --- |
+| <http://car-dealer.localhost:3000> | the car dealer | `3901` |
+| <http://customer.localhost:2000> | the customer | `2901` |
+| <http://leasing-company.localhost:5000> | the leasing company | `5901` |
+
+Bare `localhost` on any of the three ports redirects to that port's door, so `localhost:2000`
+lands on `customer.localhost:2000`. Only 3000 used to do this; 2000 and 5000 were the
+customer's and the leasing company's wallet UIs.
 
 The three doors lead to the same place — one frontend bundle, one backend on 8080 — and the
 hostname is the only thing that picks who you are. Open two of them in one browser and you
@@ -123,10 +127,9 @@ The pairing is exact. `customer.localhost:3000` is the customer's name on the de
 and gets a `421 Misdirected Request` rather than quietly serving the dealer's app, which is
 what the old aliasing config did.
 
-Open each in turn and the **Parties** screen marks a different row as you, `/actors/current`
-answers a different organisation, and the wallet link points at a different organisation's UI
-port. That is the whole of what three participants buys until there are contracts to move
-between them.
+Open each in turn and the **Parties** screen marks a different row as you, and
+`/actors/current` answers a different organisation. That is the whole of what three
+participants buys until there are contracts to move between them.
 
 Backend only, without the browser. Nothing needs a credential, but everything except
 `/actors` needs to know which organisation is asking, and going straight to port 8080 skips
@@ -143,11 +146,11 @@ sent under that name — a tab at the customer's door cannot claim to be the dea
 
 ## One backend, three participants
 
-Each organisation gets a full LocalNet stack — participant node, Splice validator, wallet and
-ANS UIs, its own databases, its own port prefix — because that is the unit cn-quickstart
-models. A party is created by its own validator from a `validator-party-hint` and lives on
-exactly one node, so this is what makes the three of them genuinely separate rather than three
-labels over one ledger.
+Each organisation gets a full LocalNet stack — participant node, Splice validator, ANS UI, its
+own databases, its own port prefix — because that is the unit cn-quickstart models. A party is
+created by its own validator from a `validator-party-hint` and lives on exactly one node, so
+this is what makes the three of them genuinely separate rather than three labels over one
+ledger.
 
 | Organisation | Port prefix | UI port | Was |
 | --- | --- | --- | --- |

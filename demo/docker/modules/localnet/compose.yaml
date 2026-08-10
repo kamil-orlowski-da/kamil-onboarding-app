@@ -81,18 +81,6 @@ services:
       - "${HOST_BIND_IP:-127.0.0.1}:${CUSTOMER_UI_PORT}:${CUSTOMER_UI_PORT}"
       - "${HOST_BIND_IP:-127.0.0.1}:${LEASING_COMPANY_UI_PORT}:${LEASING_COMPANY_UI_PORT}"
     depends_on:
-      wallet-web-ui-sv:
-        condition: service_healthy
-        required: false
-      wallet-web-ui-car-dealer:
-        condition: service_healthy
-        required: false
-      wallet-web-ui-customer:
-        condition: service_healthy
-        required: false
-      wallet-web-ui-leasing-company:
-        condition: service_healthy
-        required: false
       splice:
         condition: service_healthy
     restart: always
@@ -228,15 +216,6 @@ services:
   ###############################################################################################################
   ### Application User
   ###############################################################################################################
-  wallet-web-ui-customer:
-    image: "${IMAGE_REPO}wallet-web-ui:${IMAGE_TAG}"
-    container_name: wallet-web-ui-customer
-    env_file:
-      - ${LOCALNET_ENV_DIR}/common.env
-      - *customer-auth-env
-    profiles:
-      - customer
-
   ans-web-ui-customer:
     image: "${IMAGE_REPO}ans-web-ui:${IMAGE_TAG}"
     container_name: ans-web-ui-customer
@@ -251,15 +230,6 @@ services:
   ###############################################################################################################
   ### Application Provider
   ###############################################################################################################
-  wallet-web-ui-car-dealer:
-    image: "${IMAGE_REPO}wallet-web-ui:${IMAGE_TAG}"
-    container_name: wallet-web-ui-car-dealer
-    env_file:
-      - ${LOCALNET_ENV_DIR}/common.env
-      - *car-dealer-auth-env
-    profiles:
-      - car-dealer
-
   ans-web-ui-car-dealer:
     image: "${IMAGE_REPO}ans-web-ui:${IMAGE_TAG}"
     container_name: ans-web-ui-car-dealer
@@ -274,15 +244,6 @@ services:
   ###############################################################################################################
   ### Leasing Company
   ###############################################################################################################
-  wallet-web-ui-leasing-company:
-    image: "${IMAGE_REPO}wallet-web-ui:${IMAGE_TAG}"
-    container_name: wallet-web-ui-leasing-company
-    env_file:
-      - ${LOCALNET_ENV_DIR}/common.env
-      - *leasing-company-auth-env
-    profiles:
-      - leasing-company
-
   ans-web-ui-leasing-company:
     image: "${IMAGE_REPO}ans-web-ui:${IMAGE_TAG}"
     container_name: ans-web-ui-leasing-company
@@ -297,15 +258,6 @@ services:
   ###############################################################################################################
   ### SUPER VALIDATOR
   ###############################################################################################################
-  wallet-web-ui-sv:
-    image: "${IMAGE_REPO}wallet-web-ui:${IMAGE_TAG}"
-    container_name: wallet-web-ui-sv
-    env_file:
-      - ${LOCALNET_ENV_DIR}/common.env
-      - *sv-auth-env
-    profiles:
-      - sv
-
   sv-web-ui:
     image: "${IMAGE_REPO}sv-web-ui:${IMAGE_TAG}"
     container_name: sv-web-ui

@@ -22,19 +22,11 @@ services:
     mem_limit: 256mb
   sv-web-ui:
     mem_limit: 512mb
-  wallet-web-ui-car-dealer:
-    mem_limit: 256mb
   ans-web-ui-car-dealer:
-    mem_limit: 256mb
-  wallet-web-ui-customer:
     mem_limit: 256mb
   ans-web-ui-customer:
     mem_limit: 256mb
-  wallet-web-ui-leasing-company:
-    mem_limit: 256mb
   ans-web-ui-leasing-company:
-    mem_limit: 256mb
-  wallet-web-ui-sv:
     mem_limit: 256mb
   swagger-ui:
     mem_limit: 128mb
