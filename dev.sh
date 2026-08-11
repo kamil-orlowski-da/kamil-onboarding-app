@@ -6,6 +6,7 @@
 # whose inputs actually changed, and open dev-links.html when it is up.
 #
 #   ./dev.sh              rebuild, restart what changed, leave the rest running
+#                         -- except a changed DAR, which forces --clean; see below
 #   ./dev.sh --fresh      tear the whole stack down first and start it from scratch
 #   ./dev.sh --clean      --fresh, and delete the project's volumes (wipes the ledger)
 #   ./dev.sh --no-build   do not rebuild; still restart services whose artifacts moved
@@ -23,11 +24,22 @@
 # stamp written by the last successful run. Only the consumers of what moved get
 # restarted; everything else is left alone.
 #
-# Two things make that safe. A bind-mounted artifact does not change container config, so
-# Compose will not notice it on its own and the restart has to be explicit. And
-# splice-onboarding records its progress in /tmp inside the container rather than in the
-# onboarding volume, so replacing that one container re-uploads a changed DAR without
-# touching Canton.
+# What makes that safe for the backend and the frontend: a bind-mounted artifact does not
+# change container config, so Compose will not notice it on its own and the restart has to
+# be explicit.
+#
+# The DAR is the exception, and it is not a small one. Canton resolves a package by name
+# and version, and refuses to vet two different packages that share a pair -- so a rebuilt
+# demo-leasing 0.0.1 whose contents changed is rejected outright:
+#
+#   KNOWN_PACKAGE_VERSION: Tried to vet two packages with the same name and version
+#
+# Recreating splice-onboarding only replays the upload against a package store that still
+# holds the old one, so it retries forever. The version cannot be bumped past this either:
+# it is pinned into the bind-mount path. So a changed DAR escalates to a full restart with
+# the volumes deleted -- see "the DAR changed" below. That is not a workaround. Contracts
+# written against the old package cannot be read through the new bindings anyway, so a
+# ledger that survived the change would be holding rows nothing can deserialise.
 #
 # Anything the fingerprints cannot speak for falls back to a full recreate: a changed
 # Compose config (an .env edit, a profile or image change), a missing stamp, or a stack
@@ -40,7 +52,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEMO="$ROOT/demo"
 
-usage() { sed -n '5,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '5,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 # Answered before the direnv re-exec below, so `--help` stays instant and quiet.
 for _arg in "$@"; do
@@ -246,12 +258,11 @@ MODE=incremental
 ####  Teardown (full mode only)
 ############################################################################
 
-if [[ $MODE == full ]]; then
-    if [[ $DO_START -eq 0 ]]; then
-        say "Stopping the stack"
-    else
-        say "Full restart: $FULL_REASON"
-    fi
+# teardown_stack <wipe-volumes> -- stop everything in this Compose project, and delete its
+# volumes when asked. A function because the incremental path needs it too: a changed DAR
+# is discovered only after the build, long past the full-mode teardown above.
+teardown_stack() {
+    local wipe="$1"
 
     if [[ $RUNNING_COUNT -gt 0 || $DRY_RUN -eq 1 || $DO_START -eq 0 ]]; then
         note "stopping everything in Compose project '$PROJECT'"
@@ -259,7 +270,7 @@ if [[ $MODE == full ]]; then
         # OBSERVABILITY_ENABLED is forced on for the teardown only. If the last run had
         # observability enabled and .env.local has since turned it off, those containers
         # are no longer in the compose file set and `down` would leave them behind.
-        if [[ $CLEAN -eq 1 ]]; then
+        if [[ $wipe -eq 1 ]]; then
             run make -C "$DEMO" OBSERVABILITY_ENABLED=true clean-docker \
                 || warn "compose down failed; falling back to removing containers by label"
         else
@@ -283,7 +294,7 @@ if [[ $MODE == full ]]; then
             note "(dry run) would remove any container labelled com.docker.compose.project=$PROJECT"
         fi
 
-        if [[ $CLEAN -eq 1 ]]; then
+        if [[ $wipe -eq 1 ]]; then
             # `down -v` only removes volumes declared in the current file set; a volume left
             # by an earlier configuration keeps its project prefix, so sweep on that instead.
             VOLUMES=()
@@ -301,6 +312,15 @@ if [[ $MODE == full ]]; then
     else
         note "nothing running to stop"
     fi
+}
+
+if [[ $MODE == full ]]; then
+    if [[ $DO_START -eq 0 ]]; then
+        say "Stopping the stack"
+    else
+        say "Full restart: $FULL_REASON"
+    fi
+    teardown_stack "$CLEAN"
 fi
 
 if [[ $DO_START -eq 0 ]]; then
@@ -342,6 +362,12 @@ fi
 RESTARTED=()
 UNCHANGED=()
 FILLED_IN=0
+
+# Only the incremental branch sets these, and the DAR check below is read outside it.
+backend_changed=0
+frontend_changed=0
+daml_changed=0
+BROKEN=()
 
 if [[ $MODE == full ]]; then
     if [[ $DO_BUILD -eq 1 ]]; then
@@ -400,16 +426,29 @@ else
     )
     [[ ${#BROKEN[@]} -gt 0 ]] && note "unhealthy or crashed: ${BROKEN[*]}"
 
-    # Order matters: splice-onboarding re-uploads the DAR to all three participants, and the
-    # backend has to come up against the new one. It also resolves the party ids and tokens the
-    # backend reads at startup, so restarting the backend first would pick up the old ones.
-    if [[ $daml_changed -eq 1 ]]; then
-        say "Reloading the Daml model (recreating splice-onboarding re-uploads the DAR)"
-        run make -C "$DEMO" restart-service SERVICE=splice-onboarding || die "could not restart splice-onboarding"
-        RESTARTED+=("splice-onboarding")
-    fi
+fi
 
-    if [[ $backend_changed -eq 1 || $daml_changed -eq 1 ]]; then
+# A changed DAR is the one artifact that cannot be swapped under a running stack. Canton
+# resolves packages by name and version and refuses to vet a second one under a pair it has
+# already seen, so re-running the upload against a live package store fails with
+# KNOWN_PACKAGE_VERSION however many times it is retried -- and splice-onboarding retries a
+# thousand times, five seconds apart, staying "Up (health: starting)" for over an hour
+# without ever reporting a fault. Deleting the volumes is the only thing that clears it.
+#
+# Cheap to be sure about, and expensive to be wrong about, so this is unconditional rather
+# than something to opt into. The ledger it wipes was already unusable: its Vehicle and
+# VehicleListing rows belong to the old package and the new bindings cannot read them.
+if [[ $MODE == incremental && $daml_changed -eq 1 ]]; then
+    say "The Daml model changed -- full restart, and the ledger goes with it"
+    note "Canton cannot vet a changed demo-leasing 0.0.1 over the one it already has"
+    note "every contract on the ledger is lost; the parties come back from PARTY_HINT"
+    teardown_stack 1
+    run make -C "$DEMO" -o build start || die "start failed"
+    RESTARTED=("everything")
+    UNCHANGED=()
+elif [[ $MODE == incremental ]]; then
+
+    if [[ $backend_changed -eq 1 ]]; then
         say "Restarting the backend"
         # -o build-backend: the build above already ran, and restart-backend would
         # otherwise invoke Gradle a second time.
@@ -497,6 +536,28 @@ wait_for_stack() {
             return 1
         fi
 
+        # Neither check above can see a container that is up and failing its health check:
+        # RestartCount stays 0 and Docker withholds "unhealthy" until the retries run out,
+        # which at 1000 attempts five seconds apart is the better part of two hours. So a
+        # wedged splice-onboarding is indistinguishable from a slow one, and the whole
+        # timeout gets waited out for nothing.
+        #
+        # Rather than guess from a failing streak -- it legitimately fails for minutes
+        # while Canton bootstraps -- look for the one error that means it will never
+        # succeed. A package clash cannot resolve itself: Canton resolves packages by name
+        # and version, has already vetted a different demo-leasing 0.0.1, and no number of
+        # retries changes that.
+        if docker logs --tail 200 splice-onboarding 2>&1 | grep -q KNOWN_PACKAGE_VERSION; then
+            [[ $TTY -eq 1 ]] && printf '\n'
+            printf '    %ssplice-onboarding cannot upload the DAR.%s Canton already vetted a\n' "$RED" "$RESET"
+            printf '    different demo-leasing 0.0.1, and resolves packages by name and version:\n'
+            printf '    the upload is refused every time, and the health check retries forever.\n\n'
+            printf '    The DAR is bind-mounted from the build tree, so rebuilding the model\n'
+            printf '    while the stack was up is what causes this.\n\n'
+            printf '    Fix: %s./dev.sh --clean%s (wipes the ledger; the parties come back).\n' "$BOLD" "$RESET"
+            return 1
+        fi
+
         # splice-onboarding turns healthy only once every participant has its DARs, its
         # backend user and its rights, which is what the backend needs to have been given
         # before it started. The backend itself has no health check, so "running" is as
@@ -537,7 +598,10 @@ elif [[ $DO_WAIT -eq 1 && $DRY_RUN -eq 0 ]]; then
         1) printf '\n%sA container failed to stay up.%s Logs: cd demo && make logs\n' \
                "$RED" "$RESET" >&2 ;;
         2) warn "not ready after ${WAIT_SECONDS}s; the stack may still be bootstrapping"
-           note "follow it with: cd demo && make tail" ;;
+           note "follow it with: cd demo && make tail"
+           # The gate is splice-onboarding, and it has no reason to be quiet about why.
+           note "last words from splice-onboarding:"
+           docker logs --tail 15 splice-onboarding 2>&1 | sed 's/^/      /' ;;
     esac
 elif [[ $DRY_RUN -eq 1 ]]; then
     note "(dry run) would wait up to ${WAIT_SECONDS}s for splice-onboarding to turn healthy"
