@@ -10,9 +10,14 @@ import Header from './components/Header';
 import ToastNotification from './components/ToastNotification';
 import PartiesView from './views/PartiesView';
 import { PartyProvider } from './stores/partyStore';
+import VehiclesView from './views/VehiclesView';
+import { VehicleProvider } from './stores/vehicleStore';
 
 const App: React.FC = () => {
-    const AppProviders = composeProviders(ToastProvider, PartyProvider);
+    // Nests left to right, so VehicleProvider goes last: inside ToastProvider, which
+    // `useErrorHandling` needs, and inside PartyProvider, whose dealer list the vehicles
+    // screen reads.
+    const AppProviders = composeProviders(ToastProvider, PartyProvider, VehicleProvider);
 
     return (
         <AppProviders>
@@ -21,6 +26,7 @@ const App: React.FC = () => {
                 <Routes>
                     <Route path="/" element={<HomeView />} />
                     <Route path="/parties" element={<PartiesView />} />
+                    <Route path="/vehicles" element={<VehiclesView />} />
                 </Routes>
             </main>
             <ToastNotification />

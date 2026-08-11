@@ -8,8 +8,9 @@ against it.
 The story: a **car dealer** supplies a vehicle, a **leasing company** finances it and owns
 it for the term, a **customer** leases it and may buy it out at the end. Each of the three
 is a real Canton party on a participant of its own, so what one of them can see is decided
-by the ledger rather than by this application. So far only the parties exist. The leasing
-workflow between them does not — there is no Daml model for it yet.
+by the ledger rather than by this application. So far the parties exist and the vehicles do:
+a dealer can put a car on the ledger and offer it for sale. The lease itself — the contract
+between the three of them — is not modelled yet.
 
 A separate file rather than a section in upstream's `README.md`, so bumping the quickstart
 stays a merge instead of a reconciliation. What the quickstart gave us — login, tenant
@@ -22,7 +23,7 @@ drawn as sequence diagrams in [QUICKSTART-FLOWS.md](QUICKSTART-FLOWS.md).
 
 | Where | What |
 | --- | --- |
-| `demo/docker/modules/localnet/` | A third organisation: the `leasing-company` participant and validator on port prefix `5`. `app-provider` and `app-user` renamed to `car-dealer` and `customer`. The four wallet UIs and three ANS UIs removed — nothing in the demo settles a payment or resolves a name, so they were seven containers serving screens the walk-through never opens |
+| `demo/docker/modules/localnet/` | A third organisation: the `leasing-company` participant, validator, wallet and ANS UIs on port prefix `5`. `app-provider` and `app-user` renamed to `car-dealer` and `customer` |
 | `demo/common/openapi.yaml` | `Parties` tag: `GET /actors` and `GET /actors/current`; the `Role`/`Actor` schemas |
 | `demo/backend/.../config/LeasingParties.java` | The three organisations and how to reach each: party, token, ledger port, PQS database |
 | `demo/backend/.../ledger/LedgerApi.java` | One gRPC channel per participant, chosen by the acting party |
@@ -31,7 +32,10 @@ drawn as sequence diagrams in [QUICKSTART-FLOWS.md](QUICKSTART-FLOWS.md).
 | `demo/backend/.../identity/ActingParty.java` | Turns the `X-Leasing-Role` header nginx sets into the party a request acts as |
 | `demo/config/nginx/frontend.conf` | Binds each organisation's hostname to one role, and refuses a hostname on somebody else's port |
 | `demo/frontend/src/` | `views/PartiesView.tsx`, `stores/partyStore.tsx`, `roles.ts`, plus the route in `App.tsx` and the nav link in `Header.tsx` |
-| `demo/daml/leasing/`, `leasing-tests/` | The Daml package the leasing contracts go in, and its test package. Both empty so far |
+| `demo/daml/leasing/daml/Leasing/Vehicle.daml` | `Vehicle` (a car, signed by its owner) and `VehicleListing` (what it is on offer at, to whom), plus the nonconsuming `Vehicle_List` choice — which is where a car gets disclosed to a customer |
+| `demo/common/openapi.yaml` | `Vehicles` tag: `GET`/`POST /vehicles`, `POST /vehicles/{contractId}:list`, `GET /vehicle-listings`; the `Vehicle`/`VehicleListing`/`Price` schemas |
+| `demo/backend/.../service/VehiclesApiImpl.java` | The inventory and the listing write, with the ownership ladder. `VehicleListingsApiImpl` serves the showroom; `VehicleMapping` converts payloads |
+| `demo/frontend/src/` | `views/VehiclesView.tsx`, `stores/vehicleStore.tsx` |
 
 ## What was removed
 
@@ -41,19 +45,17 @@ views, stores and modals that drove them (`AppInstallsView`, `LicensesView`,
 `appInstallStore`, `licenseStore`, the three `License*Modal`s, `types.ts`), plus
 `workflow.spec.ts` and its page objects.
 
-**Authentication is gone entirely**, and with it most of what was left.
-`spring-boot-starter-security` and both OAuth2 starters are off the classpath; the whole
-`security/` package — both filter chains, `AuthUtils`, the token and user providers, the two
-authority classes — is deleted, along with `TenantPropertiesRepository`, `AdminApiImpl`,
-`UserApiImpl`, `FeatureFlagsImpl`, `LoginLinksApiImpl`, the `/user`, `/login-links`,
-`/feature-flags` and `/admin/tenant-registrations` paths, `LoginView`,
-`TenantRegistrationView`, `userStore`, `tenantRegistrationStore`, `docker/modules/keycloak/`
-and every `AUTH_MODE` branch in the Makefile, the compose files and the onboarding scripts.
-`docker/modules/devnet/` went too: it was the OAuth2 deployment of an application that no
-longer has an OAuth2 mode.
+**Authentication is gone entirely**, and with it most of what was left. `spring-boot-starter-security`
+and both OAuth2 starters are off the classpath; the whole `security/` package — both filter
+chains, `AuthUtils`, the token and user providers, the two authority classes — is deleted,
+along with `TenantPropertiesRepository`, `AdminApiImpl`, `UserApiImpl`, `FeatureFlagsImpl`,
+`LoginLinksApiImpl`, the `/user`, `/login-links`, `/feature-flags` and
+`/admin/tenant-registrations` paths, `LoginView`, `TenantRegistrationView`, `userStore`,
+`tenantRegistrationStore`, `docker/modules/keycloak/` and every `AUTH_MODE` branch in the
+Makefile, the compose files and the onboarding scripts. `docker/modules/devnet/` went too: it
+was the OAuth2 deployment of an application that no longer has an OAuth2 mode.
 
-What replaced it is one header. See "The address is the identity" below. What remains of the
-HTTP API is `GET /actors` and `GET /actors/current`.
+What replaced it is one header. See "The address is the identity" below.
 
 The party registry went with the split. `PartyRegistry`, the three `POST` registrations that
 wrote to it, `PartyRequests`, and the `register-app-user-tenant` container that registered a
@@ -79,17 +81,18 @@ no current caller — a lease has a term, and confirmations need a modal.
 
 One build detail that will look odd. `daml/build.gradle.kts` feeds the four splice
 token-standard DARs to the codegen task on top of our own DAR. A DAR only carries the
-dependencies its own code uses, and an empty `Leasing.Lease` uses none — so without those
-lines the generated `AnyValue` and `RelTime` that `ChoiceContextUtils` and `Utils` import
-would not exist and the backend would not compile. The lines become redundant as soon as
-the leasing templates use the token standard.
+dependencies its own code uses, and `Leasing.Vehicle` uses none of the token standard — so
+without those lines the generated `AnyValue` and `RelTime` that `ChoiceContextUtils` and
+`Utils` import would not exist and the backend would not compile. The lines become redundant
+as soon as a leasing template does use the token standard, which the lease will when it
+pays. `dpm build` says as much already: it warns that both packages' token-standard
+data-dependencies are unused.
 
 Everything else the earlier TypeScript version of this app had was dropped, because the
-quickstart already answers it: its own config for `config.ts`, real OAuth2 and
-shared-secret login for the bearer-token `authenticator.ts` that validated nothing,
-generated Spring interfaces and `ResponseStatusException` for the hand-written router and
-error classes, Actuator for `/health`, Spring Security for `/logout`, and its existing
-`utils/format.ts`, `utils/error.ts` and toast store for ours.
+quickstart already answers it: its own config for `config.ts`, generated Spring interfaces
+and `ResponseStatusException` for the hand-written router and error classes, Actuator for
+`/health`, and its existing `utils/format.ts`, `utils/error.ts` and toast store for ours. Its
+bearer-token `authenticator.ts` validated nothing; neither does anything here now, on purpose.
 
 ## Running it
 
@@ -108,17 +111,11 @@ immediately.
 
 One door per organisation, and the door is who you are:
 
-| Open | You are | Participant |
-| --- | --- | --- |
-| <http://car-dealer.localhost:3000> | the car dealer | `3901` |
-| <http://customer.localhost:2000> | the customer | `2901` |
-| <http://leasing-company.localhost:5000> | the leasing company | `5901` |
-
-Bare `localhost` on any of the three ports redirects to that port's door, so `localhost:2000`
-lands on `customer.localhost:2000`. Only 3000 used to do this; 2000 and 5000 were the
-customer's and the leasing company's wallet UIs. What is left on those ports besides the app
-is the participant's own API — `json-ledger-api.`, `grpc-ledger-api.` and the deprecated
-`canton.`.
+| Open | You are | Participant | Wallet |
+| --- | --- | --- | --- |
+| <http://car-dealer.localhost:3000> | the car dealer | `3901` | <http://wallet.localhost:3000> |
+| <http://customer.localhost:2000> | the customer | `2901` | <http://wallet.localhost:2000> |
+| <http://leasing-company.localhost:5000> | the leasing company | `5901` | <http://wallet.localhost:5000> |
 
 The three doors lead to the same place — one frontend bundle, one backend on 8080 — and the
 hostname is the only thing that picks who you are. Open two of them in one browser and you
@@ -129,30 +126,66 @@ The pairing is exact. `customer.localhost:3000` is the customer's name on the de
 and gets a `421 Misdirected Request` rather than quietly serving the dealer's app, which is
 what the old aliasing config did.
 
-Open each in turn and the **Parties** screen marks a different row as you, and
-`/actors/current` answers a different organisation. That is the whole of what three
-participants buys until there are contracts to move between them.
+The walk-through: at the car dealer's door, add a car on the Vehicles screen. Open the
+customer's door in a second tab and look at Vehicles — both tables are empty, and that is the
+point. The car is a contract on the dealer's participant with the dealer as its only
+stakeholder, so the customer's participant never received it and the customer's PQS has
+nothing to return.
 
-Backend only, without the browser. Nothing needs a credential, but everything except
-`/actors` needs to know which organisation is asking, and going straight to port 8080 skips
-the nginx that would have said. Send the header yourself:
+Now list it, back at the dealer's door, and reload the customer's tab. Inventory is still
+empty; the Showroom is not. That is the whole demo in one step. `Vehicle_List` names the
+customer as the listing's `viewer` and an observer on it, so that contract — and only that
+contract — is sent to their participant. They can see a Volvo XC90 is on offer at 38500 and
+still cannot read the `Vehicle` it points at.
+
+Which is why the listing copies the car's fields onto itself rather than only holding a
+`ContractId Vehicle`. An observer on the listing is no stakeholder on the vehicle, so a
+contract id alone would disclose a car they could name and not fetch. The copy is the
+disclosure. Its price is being true as of the moment of listing, and having no `holder` —
+the choice does not copy one, so a showroom row genuinely does not know who has the car.
+
+Backend only, without the browser. Nothing needs a credential, but everything except `/actors`
+needs to know which organisation is asking, and going straight to port 8080 skips the nginx
+that would have said. Send the header yourself:
 
 ```bash
 curl localhost:8080/actors                                  # the cast, on any door
 curl -H 'X-Leasing-Role: CAR_DEALER' localhost:8080/actors/current
+
+D='X-Leasing-Role: CAR_DEALER'                              # PARTY is from /actors
+curl -H "$D" -X POST "localhost:8080/vehicles?commandId=$(uuidgen)" \
+  -H 'Content-Type: application/json' \
+  -d '{"owner":"'"$PARTY"'","vin":"WBA1234567890ABCD","make":"Volvo",
+       "model":"XC90","year":2020}' -i        # 201, no body — see below
+curl -H "$D" "localhost:8080/vehicles?owner=$PARTY"
+
+curl -H "$D" -X POST "localhost:8080/vehicles/$CID:list?commandId=$(uuidgen)" \
+  -H 'Content-Type: application/json' \
+  -d '{"price":"38500.00"}'                   # 201 *with* a body, unlike the create
+curl -H "$D" localhost:8080/vehicle-listings
+
+curl -H 'X-Leasing-Role: CUSTOMER' localhost:8080/vehicles          # []
+curl -H 'X-Leasing-Role: CUSTOMER' localhost:8080/vehicle-listings  # the listing
 ```
+
+No `viewer` in that list request body. The backend uses the party configured as the customer,
+so a caller cannot name somebody else to disclose a car to; a deployment with more than one
+customer is where that becomes a real field.
 
 Sending it by hand like this is only possible because you reached the backend port directly.
 Through nginx the header is set with `proxy_set_header`, which discards whatever the browser
 sent under that name — a tab at the customer's door cannot claim to be the dealer.
 
+Read the `price` that comes back: `38500` is right, `38500.0000000000` and `3.85E+4` are the
+two ways of getting `Numeric 10` wrong.
+
 ## One backend, three participants
 
-Each organisation gets a full LocalNet stack — participant node, Splice validator, its own
-databases, its own port prefix — because that is the unit cn-quickstart models. A party is
-created by its own validator from a `validator-party-hint` and lives on exactly one node, so
-this is what makes the three of them genuinely separate rather than three labels over one
-ledger.
+Each organisation gets a full LocalNet stack — participant node, Splice validator, wallet and
+ANS UIs, its own databases, its own port prefix — because that is the unit cn-quickstart
+models. A party is created by its own validator from a `validator-party-hint` and lives on
+exactly one node, so this is what makes the three of them genuinely separate rather than three
+labels over one ledger.
 
 | Organisation | Port prefix | UI port | Was |
 | --- | --- | --- | --- |
@@ -166,6 +199,12 @@ one PQS datasource per participant and picks between them by the acting party:
 read takes the party reading. So the backend never chooses a party — the door does — and there
 is no connection that could submit as somebody else even by mistake, because the credentials
 for a party only exist on its own node.
+
+That also means `POST /vehicles` no longer needs to check that the owner is the one party the
+process can act as. `VehiclesApiImpl.requireSubmittableOwner` keeps the rungs that are real
+authorization — 404 for a party this deployment does not know, 400 for a non-dealer owner, 403
+for somebody else's inventory — and drops the fourth, which only ever described the old
+single-party deployment.
 
 **The LocalNet fork.** `demo/docker/modules/` came from cn-quickstart verbatim, and renaming
 `app-provider` to `car-dealer` and `app-user` to `customer` touches nearly every file in it.
@@ -206,22 +245,25 @@ contracts, because that participant never received them.
 
 ## One thing that will look wrong
 
-**An unknown party is an error, not an empty answer.** `Pqs` and `LedgerApi` both fail loudly
-with the list of parties they do know rather than quietly falling back to one of them, because
-reading the wrong participant's database returns wrong contracts instead of no contracts. When
-contracts arrive, the failure mode to watch for is the opposite one: an empty result is how a
-missing `ReadAs` grant, a stalled Scribe pipeline and correct Canton isolation all look from
-this side of the API.
+**A wrong owner is a 403, not a 500.** `VehiclesApiImpl` checks the owner before submitting,
+because the alternative is an unmapped gRPC failure rendered as a 500 with a stack trace —
+there is no gRPC-to-HTTP exception mapper in this backend, which is a gap worth filling. Same
+for reading as a party the deployment has no connection for: `Pqs` and `LedgerApi` both fail
+loudly with the list of parties they do know, rather than quietly answering from the wrong one.
 
 ## Adding the leasing workflow
 
 The order that keeps everything type-checked, since the spec is the source of truth for
 both sides:
 
-1. Model the contracts in Daml, in `demo/daml/leasing/daml/Leasing/Lease.daml` —
-   empty, waiting for them. There is no worked example left in the tree, so the reference
-   is upstream's licensing model at the commit before it was removed, or the quickstart
-   repo itself. Tests go in `demo/daml/leasing-tests/`, run by `make test-daml`.
+1. Model the contracts in Daml. `Leasing/Vehicle.daml` is the worked example in the tree now
+   — a template, an `ensure` clause, a nonconsuming choice that creates a second template,
+   and an `observer` on that second one, which is the only reason anybody outside the
+   dealer sees anything. Decide who a contract discloses to here; it is not a decision the
+   backend can make later. A lease goes in its own module importing that one, since a
+   module cycle is a
+   compile error and `Lease` will need to fetch the vehicle it is for. Tests go in
+   `demo/daml/leasing-tests/`, run by `make test-daml`.
 2. Add the paths and schemas to `demo/common/openapi.yaml` — a collection path per
    aggregate plus `{id}:<verb>` for each state transition, which is the convention the
    licensing paths already follow.

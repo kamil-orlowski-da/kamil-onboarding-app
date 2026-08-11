@@ -1,0 +1,49 @@
+-- Copyright (c) 2026, Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
+-- SPDX-License-Identifier: 0BSD
+
+module Leasing.Vehicle where
+
+template Vehicle with
+    owner : Party -- ^ The party that owns the car (initially the dealer, later the leasing company, eventually the customer)
+    vin : Text -- ^ Vehicle Identification Number
+    holder : Party -- ^ The party that is in the physical possession of the car (initially the dealer, then the customer)
+    make : Text -- ^ Volvo, BMW, Tesla, etc.
+    model : Text -- ^ XC90, X5, Model 3, etc.
+    year : Int -- ^ Production year
+  where
+    signatory owner
+    observer holder
+
+    ensure vin /= "" && model /= "" && make /= "" && year > 1900 && year < 2100
+
+    nonconsuming choice Vehicle_List : ContractId VehicleListing
+      with
+        price : Decimal -- ^ The asking price
+        viewer : Party -- ^ The party (customer) who will see the details of the listing
+      controller owner
+      do
+        create VehicleListing with
+          owner
+          viewer
+          vehicle = self
+          price
+          vin
+          make
+          model
+          year
+
+-- archive the listings for that car rather than leave them describing the old one.
+template VehicleListing with
+    owner : Party -- ^ The party making the offer, which is the vehicle's owner and this contract's only signatory
+    viewer : Party -- ^ The party the car is being disclosed to
+    vehicle : ContractId Vehicle
+    vin : Text
+    make : Text
+    model : Text
+    year : Int
+    price : Decimal -- ^ The asking price
+  where
+    signatory owner
+    observer viewer
+
+    ensure price > 0.0

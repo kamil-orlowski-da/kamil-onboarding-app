@@ -15,9 +15,16 @@ import org.springframework.stereotype.Repository;
 /**
  * Reads active Daml contracts out of PQS.
  *
- * <p>No queries yet: this held upstream's licensing queries, which went with the rest of that demo,
- * and the leasing model has no contracts to query yet. What is left is the wiring and the
- * extraction helpers, so the first leasing query has somewhere to go.
+ * <p>No queries yet, even though there are now contracts to query: the vehicle reads go through
+ * {@link Pqs} directly, which is what the paragraph below recommends for exactly their shape. This
+ * held upstream's licensing queries, which went with the rest of that demo; what is left is the
+ * wiring and the extraction helpers, so the first query that needs them has somewhere to go.
+ *
+ * <p>The showroom looked like the first candidate and stopped being one. It used to read listings
+ * and vehicles separately and join them in the JVM; a listing now carries its own copy of the car,
+ * so that endpoint is a single {@code pqs.active} and there is no join left to push into SQL. The
+ * copy is there for disclosure rather than for speed — see {@code Leasing.Vehicle} — but a query
+ * this class would have owned is what it cost.
  *
  * <p>For the straightforward cases, prefer {@link Pqs} directly — {@code pqs.active(X.class)} for
  * every active contract of a template, {@code pqs.contractByContractId(X.class, cid)} for one by

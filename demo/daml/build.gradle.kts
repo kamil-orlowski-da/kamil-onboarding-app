@@ -30,8 +30,8 @@ tasks.register<Exec>("testDaml") {
 tasks.register<com.digitalasset.transcode.codegen.java.gradle.JavaCodegenTask>("codeGen") {
     dar.from("$projectDir/leasing/.daml/dist/demo-leasing-0.0.1.dar")
     // The token standard DARs are listed here as well as in leasing/daml.yaml. A DAR
-    // only carries the dependencies its own code actually uses, and Leasing.Lease uses
-    // none of them yet — so without these lines the bindings that ChoiceContextUtils
+    // only carries the dependencies its own code actually uses, and Leasing.Vehicle uses
+    // none of them — so without these lines the bindings that ChoiceContextUtils
     // and Utils import (AnyValue, RelTime) would not be generated and the backend
     // would not compile. Once the leasing templates use the token standard, the DAR
     // will carry them on its own and these lines become redundant.
