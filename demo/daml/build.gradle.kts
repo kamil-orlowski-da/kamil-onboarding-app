@@ -25,6 +25,11 @@ tasks.register<Exec>("testDaml") {
     val requiredVersion = VersionFiles.damlYamlSdk
     commandLine("dpm", "test", "--package-root", "leasing-tests")
     environment("DPM_SDK_VERSION", requiredVersion)
+    // leasing-tests names demo-leasing as a data-dependency, which means a prebuilt DAR:
+    // `dpm test` compiles the scripts, not the model they exercise. Without this the tests
+    // run against whatever was last built, so editing a template and running them reports
+    // a pass for the previous version of it -- the worst possible failure for a test task.
+    dependsOn("compileDaml")
 }
 
 tasks.register<com.digitalasset.transcode.codegen.java.gradle.JavaCodegenTask>("codeGen") {

@@ -32,7 +32,6 @@ template Vehicle with
           model
           year
 
--- archive the listings for that car rather than leave them describing the old one.
 template VehicleListing with
     owner : Party -- ^ The party making the offer, which is the vehicle's owner and this contract's only signatory
     viewer : Party -- ^ The party the car is being disclosed to
