@@ -6,6 +6,7 @@ info:
 
 tags:
   - name: Parties
+  - name: Vehicles
 
 paths:
   # --- Parties ----------------------------------------------------------------
@@ -71,7 +72,207 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  # --- Vehicles ---------------------------------------------------------------
+  #
+  # The first endpoints in this API backed by the ledger rather than by configuration: a
+  # vehicle is a Daml contract (`Leasing.Vehicle`), written to Canton and read back from
+  # PQS, where `/actors` above is a fixed list the deployment was started with.
+  #
+  # Three consequences worth knowing before reading further:
+  #
+  #   * Writes go to Canton and reads come from PQS, which trails the ledger. A read
+  #     immediately after a write may not show it yet. Nothing here papers over that.
+  #   * `POST /vehicles` returns no body. The ledger client discards the transaction, so
+  #     the backend genuinely does not know the new contract id. Re-read to find it.
+  #   * Every path here acts as the organisation whose door the request came in by,
+  #     against that organisation's own participant. Nothing takes a party from the
+  #     request to submit or read as.
+
+  /vehicles:
+    get:
+      tags: [Vehicles]
+      summary: Vehicles on the ledger, newest first
+      description: >
+        Every vehicle you can see, or just one owner's with `owner`. Scoped to this door's
+        organisation, because the read goes to that party's own participant: this is what
+        the ledger has disclosed to you, not what exists. A car you are not a stakeholder
+        on is absent, and absent looks exactly like never created.
+      operationId: listVehicles
+      parameters:
+        - $ref: '#/components/parameters/OwnerParty'
+      responses:
+        '200':
+          description: Matching vehicles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Vehicle'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+    post:
+      tags: [Vehicles]
+      summary: Put a vehicle on the ledger
+      description: >
+        Creates a `Leasing.Vehicle` with `owner` as its signatory.
+
+
+        Three ways to be refused, in this order: 404 if `owner` is not one of the parties
+        this deployment knows, 400 if it is known but is not the car dealer — only a
+        dealer owns inventory, which stops being true once a lease can transfer a car —
+        and 403 if it is not the party this door acts as. That last one is not merely a
+        policy: the backend submits on the connection belonging to this door's party, and
+        a party's credentials exist only on its own participant, so acting for somebody
+        else is impossible further down as well as refused here.
+
+
+        No body on success: the ledger client returns nothing identifying, so the new
+        contract id is not knowable here. Re-read `GET /vehicles`.
+      operationId: createVehicle
+      parameters:
+        - $ref: '#/components/parameters/CommandId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateVehicleRequest'
+      responses:
+        '201':
+          description: The vehicle is on the ledger
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /vehicles/{contractId}:list:
+    post:
+      tags: [Vehicles]
+      summary: Offer a vehicle for sale or lease
+      description: >
+        Exercises `Vehicle_List`, creating a `VehicleListing` at the given price. The
+        choice is nonconsuming, so the vehicle's contract id is unchanged and a second
+        call adds a second listing rather than replacing the first.
+
+
+        This is the disclosure step, and the only one there is. The listing names a
+        `viewer` who is an observer on it, so it reaches that party's participant — and it
+        carries a copy of the car's details, because the `Vehicle` itself stays disclosed
+        to its owner alone. A viewer can read what is on offer; they cannot read the car.
+
+
+        Who the viewer is comes from the deployment, not from the request: it is the party
+        configured as the customer. 404 if this deployment has no customer, the same way
+        an unknown owner is a 404.
+
+
+        There is no update-price choice. Archive the listing and make a new one — a
+        price is only true while it is being offered.
+
+
+        Unlike the create, this one returns a body: exercising a choice does hand back
+        its result, and the rest of the listing is known from the request.
+      operationId: listVehicle
+      parameters:
+        - $ref: '#/components/parameters/ContractId'
+        - $ref: '#/components/parameters/CommandId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateVehicleListingRequest'
+      responses:
+        '201':
+          description: The vehicle is listed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VehicleListing'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # The showroom. Its own resource rather than a flag on `/vehicles`, because a listing
+  # is a separate contract with its own lifecycle — archiving one takes the car off the
+  # market and leaves the car alone.
+  #
+  # You see the listings your own participant holds, and a listing has two stakeholders:
+  # the owner who signed it and the viewer it was disclosed to. So the dealer sees what
+  # they are offering and the customer sees what they have been offered, and both are the
+  # ledger entitling them rather than this endpoint choosing. The leasing company, named on
+  # neither, gets an empty showroom — and that emptiness is the ledger working too.
+
+  /vehicle-listings:
+    get:
+      tags: [Vehicles]
+      summary: Vehicles currently on offer
+      description: >
+        Each listing with its vehicle inlined, so a showroom row needs one request. The
+        inlined vehicle is the copy the listing carries, not a read of the `Vehicle`
+        contract — which is why this works for a viewer, who cannot read that contract at
+        all. It is true as of when the car was listed.
+      operationId: listVehicleListings
+      parameters:
+        - $ref: '#/components/parameters/OwnerParty'
+      responses:
+        '200':
+          description: Matching listings
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/VehicleListing'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
 components:
+  parameters:
+    ContractId:
+      name: contractId
+      in: path
+      required: true
+      description: Ledger contract ID
+      schema:
+        type: string
+    CommandId:
+      name: commandId
+      in: query
+      required: true
+      description: The command ID for the ledger transaction
+      schema:
+        type: string
+    OwnerParty:
+      name: owner
+      in: query
+      required: false
+      description: Restrict to one owner's vehicles. Omit for all of them.
+      schema:
+        type: string
   responses:
     BadRequest:
       description: Invalid request
@@ -140,6 +341,204 @@ components:
         name:
           type: string
           example: Car Dealer
+
+    # --- Vehicles -------------------------------------------------------------
+    #
+    # `Vehicle` mirrors the Daml template field for field. Where the two disagree the
+    # template wins, and its `ensure` clause is the real gatekeeper — the constraints
+    # repeated here exist so an obvious mistake is a 400 from the spec rather than a
+    # command rejection from Canton, which arrives as a much worse error.
+
+    Vehicle:
+      type: object
+      description: A car on the ledger. What it is worth is not here — see VehicleListing.
+      required:
+        - contractId
+        - owner
+        - vin
+        - holder
+        - make
+        - model
+        - year
+      properties:
+        contractId:
+          type: string
+          description: >
+            Identifies the contract. Opaque — never parsed or constructed by a client,
+            which gets it from a read and hands it back. Changes whenever the contract is
+            archived and recreated, so it is not a stable id for the car; the VIN is.
+        owner:
+          type: string
+          description: The party that owns the car, and the contract's only signatory.
+          example: car_dealer_demo-e-1::1220a1b2
+        vin:
+          type: string
+          minLength: 1
+          description: Vehicle Identification Number. Not unique on the ledger — nothing enforces it, see the Daml module.
+          example: WBA1234567890ABCD
+        holder:
+          type: string
+          description: The party physically holding the car. An observer, so it can see the contract naming it.
+          example: car_dealer_demo-e-1::1220a1b2
+        make:
+          type: string
+          minLength: 1
+          example: Volvo
+        model:
+          type: string
+          minLength: 1
+          example: XC90
+        year:
+          type: integer
+          format: int32
+          minimum: 1901
+          maximum: 2099
+          description: Production year. Daml's Int is 64-bit, so this narrows on the way in.
+          example: 2020
+
+    CreateVehicleRequest:
+      type: object
+      required:
+        - owner
+        - vin
+        - make
+        - model
+        - year
+      properties:
+        owner:
+          type: string
+          description: >
+            The party that will own the car. Must be the car dealer, and must be the
+            party this door acts as; see the operation description for which status each
+            failure gets.
+          example: car_dealer_demo-e-1::1220a1b2
+        vin:
+          type: string
+          minLength: 1
+          example: WBA1234567890ABCD
+        holder:
+          type: string
+          description: >
+            The party physically holding the car. Defaults to the owner, which is a car on
+            the forecourt.
+        make:
+          type: string
+          minLength: 1
+          example: Volvo
+        model:
+          type: string
+          minLength: 1
+          example: XC90
+        year:
+          type: integer
+          format: int32
+          minimum: 1901
+          maximum: 2099
+          example: 2020
+
+    VehicleListing:
+      type: object
+      description: >
+        A vehicle on offer, with the vehicle inlined. Exists only while the offer stands:
+        there is no "sold" listing, because a sold car has no asking price.
+      required:
+        - contractId
+        - owner
+        - viewer
+        - price
+        - vehicle
+      properties:
+        contractId:
+          type: string
+          description: Identifies the listing contract. Opaque, as Vehicle.contractId.
+        owner:
+          type: string
+          description: The party making the offer, which is the vehicle's owner.
+          example: car_dealer_demo-e-1::1220a1b2
+        viewer:
+          type: string
+          description: >
+            The party the offer was disclosed to, and an observer on the listing. Together
+            with the owner it is exactly who can read this — nobody else's participant was
+            sent it.
+          example: customer_demo-e-1::1220c3d4
+        price:
+          $ref: '#/components/schemas/Price'
+        vehicle:
+          $ref: '#/components/schemas/ListedVehicle'
+
+    # Not `Vehicle`, and the missing field is why. A listing carries its own copy of the
+    # car — that copy is what a viewer can read, since the `Vehicle` contract itself is
+    # disclosed to its owner and holder and nobody else. The copy has no `holder`, so a
+    # showroom row genuinely does not know who is holding the car, and saying so with a
+    # separate schema beats making `holder` optional on `Vehicle`, where the inventory
+    # always does know it.
+    ListedVehicle:
+      type: object
+      description: >
+        A car as a listing describes it: the fields `Vehicle_List` copied onto the listing,
+        true as of the moment it was listed rather than read back from the car.
+      required:
+        - contractId
+        - owner
+        - vin
+        - make
+        - model
+        - year
+      properties:
+        contractId:
+          type: string
+          description: >
+            The `Vehicle` contract's id, not the listing's. The one field here that still
+            points at live ledger state — and a viewer can name it but not fetch it, being
+            no stakeholder on that contract.
+        owner:
+          type: string
+          description: The party that owns the car, which is also the party offering it.
+          example: car_dealer_demo-e-1::1220a1b2
+        vin:
+          type: string
+          minLength: 1
+          example: WBA1234567890ABCD
+        make:
+          type: string
+          minLength: 1
+          example: Volvo
+        model:
+          type: string
+          minLength: 1
+          example: XC90
+        year:
+          type: integer
+          format: int32
+          minimum: 1901
+          maximum: 2099
+          example: 2020
+
+    CreateVehicleListingRequest:
+      type: object
+      description: >
+        Only the price. The viewer is not here on purpose — the backend uses the party this
+        deployment configures as the customer, so the request cannot name somebody else to
+        disclose a car to.
+      required:
+        - price
+      properties:
+        price:
+          $ref: '#/components/schemas/Price'
+
+    # A string, never a number. JSON numbers are IEEE 754 doubles in most parsers, and
+    # 38500.10 is not exactly representable — money that round-trips through a double is
+    # money that is quietly wrong. The pattern is the shape of Daml's `Numeric 10`: at most
+    # 10 digits after the point, 38 in total.
+    #
+    # Zero matches this pattern and the ledger rejects it: `ensure price > 0.0`. Enforcing
+    # that here too would mean a regex proving a number is nonzero, which is not worth it.
+    Price:
+      type: string
+      description: A non-negative decimal amount, as a string. Must be greater than zero.
+      pattern: '^[0-9]{1,28}(\.[0-9]{1,10})?$'
+      example: "38500.00"
 
     ErrorResponse:
       type: object

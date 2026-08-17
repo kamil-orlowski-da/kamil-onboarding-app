@@ -1,0 +1,52 @@
+-- Copyright (c) 2026, Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
+-- SPDX-License-Identifier: 0BSD
+
+module Leasing.Scripts.TestVehicle where
+
+import Daml.Script
+import Leasing.Vehicle
+
+testCustomerCanReadVehicleDetails : Script ()
+testCustomerCanReadVehicleDetails = do
+  dealer <- allocateParty "Dealer"
+  customer <- allocateParty "Customer"
+
+  vehicleCid <- submit dealer $ createCmd Vehicle with
+    owner = dealer
+    holder = dealer
+    vin = "WBA1234567890ABCD"
+    make = "Volvo"
+    model = "XC90"
+    year = 2024
+
+  listingCid <- submit dealer $ exerciseCmd vehicleCid Vehicle_List with
+    price = 38500.00
+    viewer = customer
+
+  listing <- queryContractId customer listingCid >>= \case
+    None -> abort "the customer cannot see the offer they were named as viewer on"
+    Some listing -> pure listing
+
+  assertMsg "the offer should name the make" (listing.make == "Volvo")
+  assertMsg "the offer should name the model" (listing.model == "XC90")
+  assertMsg "the offer should name the year" (listing.year == 2024)
+  assertMsg "the offer should name the VIN" (listing.vin == "WBA1234567890ABCD")
+  assertMsg "the offer should name the asking price" (listing.price == 38500.00)
+
+  customerVehicle <- queryContractId customer vehicleCid
+  case customerVehicle of
+    Some _ -> abort "the Vehicle itself should not be disclosed to the customer"
+    None -> pure ()
+
+  car <- queryContractId dealer vehicleCid >>= \case
+    None -> abort "the dealer cannot read the vehicle they own"
+    Some car -> pure car
+
+  assertMsg
+    "the offer should describe the car it points at"
+    ( listing.vehicle == vehicleCid
+        && listing.vin == car.vin
+        && listing.make == car.make
+        && listing.model == car.model
+        && listing.year == car.year
+    )

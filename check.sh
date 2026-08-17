@@ -111,9 +111,13 @@ if [[ $DO_LINT -eq 1 ]]; then
 fi
 
 if [[ $DO_TEST -eq 1 ]]; then
-    # Compiles the Daml model with dpm, then runs the leasing test scripts. Passes
-    # vacuously today: leasing-tests has no scripts yet (see TestLease.daml), so this
-    # currently proves the model compiles, not that it behaves.
+    # Builds the Daml model, then runs the leasing test scripts against it. Both halves are
+    # :daml:testDaml's own doing -- leasing-tests depends on a prebuilt demo-leasing DAR, so
+    # the task has to compile the model first or the scripts pass against the last one.
+    #
+    # This is the step that can rebuild the bind-mounted DAR under a running stack, which
+    # Canton will not accept -- see dev.sh. Only when the model actually changed, and a
+    # stack running a model you have since edited was already serving the wrong one.
     run "test: daml"    "$DEMO" ./gradlew :daml:testDaml
     # Likewise NO-SOURCE until backend/src/test exists, but worth running: :backend:test
     # pulls in the Daml codegen and the three OpenAPI generators, so it is the real
